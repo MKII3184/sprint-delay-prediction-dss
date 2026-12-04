@@ -137,7 +137,7 @@ python src/train_models.py
 | **k-NN (`k=11`, scaled)** | 0.6791 ± 0.0608 | 0.8193 | 0.4043 | 18.95% | 68.63% | Phương sai CV cao, dự đoán chậm (Lazy Learner) |
 | **Random Forest** (`n=300, depth=8`) | **0.7087 ± 0.0455** | **0.7749** | **0.3987** | 24.18% | **69.28%** | Giảm rõ rệt phương sai so với 1 Decision Tree; Recall@0.35 cao nhất |
 | **Decision Tree** (`max_depth=6`) | 0.6590 ± 0.0690 | 0.6823 | 0.2864 | 31.37% | 58.17% | Dễ overfit, mất ~9.3% AUC so với Random Forest trên tập mới |
-| **SVM (RBF Kernel)** | 0.7082 ± 0.0382 | 0.5089 | 0.2766 | 19.61% | 56.86% | Suy giảm mạnh (~ngẫu nhiên) khi phân phối tập mới trượt xa |
+| **SVM (RBF Kernel)** | 0.7042 ± 0.0369 | 0.4772 | 0.2663 | 20.92% | 64.71% | Suy giảm mạnh (~ngẫu nhiên) khi phân phối tập mới trượt xa |
 
 ![ROC Comparison](reports/roc_comparison.png)
 
