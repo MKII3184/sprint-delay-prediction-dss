@@ -1,7 +1,7 @@
 """Thu thập các task Apache Spark mới sau ngày 26/10/2026 từ Jira REST API để làm tập kiểm thử thực tế.
 
 Mục đích:
-- Đọc tập dữ liệu mẫu cũ (`data/raw/github_tasks_dataset.xlsx`) để lấy tập mã `task_key` cũ
+- Đọc tập dữ liệu mẫu cũ (`data/raw/jira_spark_tasks_sample_600.xlsx`) để lấy tập mã `task_key` cũ
   và mốc thời gian `created_at` lớn nhất (2026-10-26 22:55:15).
 - Cào toàn bộ task hoàn thành (`Resolved`/`Closed`, `resolution = Fixed`) được tạo sau mốc đó.
 - Lọc trùng và xuất ra `data/raw/jira_tasks_after_oct26.csv` phục vụ đánh giá mô hình ngoài thời gian (out-of-time test).
@@ -18,7 +18,7 @@ import requests  # Gửi HTTP GET request tới Jira REST API
 
 # Thư mục gốc dự án (lùi 2 cấp từ `src/crawl_new_tasks.py`)
 BASE_DIR = Path(__file__).resolve().parent.parent
-OLD_DATASET_PATH = BASE_DIR / "data" / "raw" / "github_tasks_dataset.xlsx"      # Đường dẫn tập mẫu cũ (600 task)
+OLD_DATASET_PATH = BASE_DIR / "data" / "raw" / "jira_spark_tasks_sample_600.xlsx"      # Đường dẫn tập mẫu cũ (600 task)
 OUTPUT_PATH = BASE_DIR / "data" / "raw" / "jira_tasks_after_oct26.csv"          # Đường dẫn file đầu ra chứa task mới
 
 JIRA_URL = "https://issues.apache.org/jira/rest/api/2/search"  # Endpoint tìm kiếm Jira REST API v2

@@ -1,0 +1,13 @@
+﻿dataset,feature,iqr_lower_fence,iqr_upper_fence,iqr_outlier_count,iqr_outlier_pct,zscore_gt3_count,zscore_gt3_pct
+old_sample_600,duration_days,-11.651,21.759,54,9.0,14,2.33
+old_sample_600,body_len,-1987.875,3313.125,34,5.67,13,2.17
+old_sample_600,num_comments,1.0,1.0,121,20.17,11,1.83
+old_sample_600,num_components,1.0,1.0,71,11.83,5,0.83
+old_sample_600,title_len,13.5,121.5,10,1.67,8,1.33
+old_sample_600,assignee_workload,-36.5,71.5,0,0.0,0,0.0
+new_after_oct26,duration_days,-1.53,2.71,190,18.52,29,2.83
+new_after_oct26,body_len,-565.0,2295.0,61,5.95,26,2.53
+new_after_oct26,num_comments,1.0,1.0,28,2.73,28,2.73
+new_after_oct26,num_components,1.0,1.0,55,5.36,55,5.36
+new_after_oct26,title_len,-24.5,219.5,11,1.07,6,0.58
+new_after_oct26,assignee_workload,-809.5,1402.5,0,0.0,0,0.0

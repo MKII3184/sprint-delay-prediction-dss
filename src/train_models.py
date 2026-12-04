@@ -19,6 +19,7 @@ from pathlib import Path  # Xử lý đường dẫn tệp tin độc lập hệ
 import joblib  # Thư viện lưu/tải mô hình scikit-learn hiệu năng cao dưới dạng file `.joblib`
 import matplotlib.pyplot as plt  # Thư viện vẽ biểu đồ đường cong ROC và độ quan trọng đặc trưng
 import pandas as pd  # Thư viện xử lý dữ liệu bảng (DataFrame, Series)
+from sklearn.calibration import CalibratedClassifierCV                # Hiệu chỉnh xác suất cho SVM theo chuẩn sklearn mới
 from sklearn.ensemble import RandomForestClassifier  # Mô hình phân loại Rừng ngẫu nhiên (phi tuyến)
 from sklearn.linear_model import LogisticRegression  # Mô hình Hồi quy Logistic (tuyến tính cơ sở)
 from sklearn.metrics import (
@@ -31,8 +32,13 @@ from sklearn.metrics import (
     roc_auc_score,            # Diện tích dưới đường cong ROC (đo khả năng xếp hạng rủi ro mọi ngưỡng)
     roc_curve,                # Tính cặp tọa độ (FPR, TPR) qua các ngưỡng xác suất để vẽ đường ROC
 )
+from sklearn.model_selection import StratifiedKFold, cross_val_score  # Kiểm định chéo phân tầng k-Fold (DS09)
+from sklearn.naive_bayes import GaussianNB                            # Bộ phân loại Naïve Bayes (DS09)
+from sklearn.neighbors import KNeighborsClassifier                    # Bộ phân loại Lazy Learner k-NN (DS09)
 from sklearn.pipeline import Pipeline  # Gộp nhiều bước tiền xử lý + mô hình thành 1 pipeline thống nhất
 from sklearn.preprocessing import StandardScaler  # Chuẩn hóa đặc trưng về trung bình 0, độ lệch chuẩn 1 cho Logistic Regression
+from sklearn.svm import SVC                                           # Máy vector hỗ trợ SVM (DS09)
+from sklearn.tree import DecisionTreeClassifier                       # Cây quyết định đơn lẻ CART/Gini (DS09)
 
 # Hỗ trợ import cả khi chạy trực tiếp `python src/train_models.py` lẫn chạy dạng module `python -m src.train_models`
 try:
@@ -42,7 +48,7 @@ except ImportError:
 
 # --- ĐỊNH NGHĨA ĐƯỜNG DẪN THƯ MỤC VÀ TỆP DỮ LIỆU ---
 BASE_DIR = Path(__file__).resolve().parent.parent                                           # Thư mục gốc project
-OLD_RAW_PATH = BASE_DIR / "data" / "raw" / "github_tasks_dataset.xlsx"                      # Dữ liệu thô tập cũ (600 task)
+OLD_RAW_PATH = BASE_DIR / "data" / "raw" / "jira_spark_tasks_sample_600.xlsx"             # Dữ liệu thô tập cũ (600 task)
 OLD_PROCESSED_PATH = BASE_DIR / "data" / "processed" / "processed_tasks_dataset.csv"        # Ma trận đặc trưng tập cũ
 NEW_RAW_PATH = BASE_DIR / "data" / "raw" / "jira_tasks_after_oct26.csv"                     # Dữ liệu thô tập mới (> 26/10)
 NEW_PROCESSED_PATH = BASE_DIR / "data" / "processed" / "processed_new_tasks_after_oct26.csv"  # Ma trận đặc trưng tập mới
@@ -279,7 +285,50 @@ def main() -> None:
         "models": {},
     }
 
-    # 4. Huấn luyện từng mô hình trên 100% tập cũ và dự đoán trên tập mới
+    # 4. Đánh giá đối chứng đa thuật toán theo giáo trình DS08 & DS09
+    # Kết hợp Stratified 5-Fold CV trên 600 mẫu cũ và kiểm thử ngoài thời gian trên 1.026 mẫu mới
+    cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=RANDOM_STATE)
+    benchmark_models = {
+        "Logistic Regression": models["logistic_regression"],
+        "Random Forest": models["random_forest"],
+        "Decision Tree (max_depth=6)": DecisionTreeClassifier(max_depth=6, random_state=RANDOM_STATE),
+        "Gaussian Naive Bayes": GaussianNB(),
+        "k-NN (k=11)": Pipeline([("scaler", StandardScaler()), ("clf", KNeighborsClassifier(n_neighbors=11))]),
+        "SVM (RBF Kernel)": Pipeline([("scaler", StandardScaler()), ("clf", CalibratedClassifierCV(SVC(kernel="rbf", random_state=RANDOM_STATE), cv=3))]),
+    }
+
+    benchmark_rows: list[dict[str, object]] = []
+    cv_stats_core: dict[str, tuple[float, float]] = {}
+    for b_name, b_model in benchmark_models.items():
+        # Đánh giá Stratified 5-Fold Cross-Validation trên tập mẫu cũ (600 dòng) theo chuẩn DS09
+        cv_auc = cross_val_score(b_model, X_train, y_train, cv=cv, scoring="roc_auc")
+        b_model.fit(X_train, y_train)
+        b_probs = b_model.predict_proba(X_new)[:, 1]
+        b_preds_50 = (b_probs >= DEFAULT_THRESHOLD).astype(int)
+        b_preds_35 = (b_probs >= DSS_THRESHOLD).astype(int)
+
+        cv_mean = round(float(cv_auc.mean()), 4)
+        cv_std = round(float(cv_auc.std()), 4)
+        if b_name == "Logistic Regression":
+            cv_stats_core["logistic_regression"] = (cv_mean, cv_std)
+        elif b_name == "Random Forest":
+            cv_stats_core["random_forest"] = (cv_mean, cv_std)
+
+        benchmark_rows.append({
+            "model": b_name,
+            "cv_5fold_roc_auc_mean": cv_mean,
+            "cv_5fold_roc_auc_std": cv_std,
+            "new_data_roc_auc": round(float(roc_auc_score(y_new, b_probs)), 4),
+            "new_data_pr_auc": round(float(average_precision_score(y_new, b_probs)), 4),
+            "new_recall_0_50": round(float(recall_score(y_new, b_preds_50, zero_division=0)), 4),
+            "new_recall_0_35": round(float(recall_score(y_new, b_preds_35, zero_division=0)), 4),
+            "new_accuracy_0_35": round(float(accuracy_score(y_new, b_preds_35)), 4),
+        })
+
+    benchmark_df = pd.DataFrame(benchmark_rows).sort_values(by="new_data_roc_auc", ascending=False)
+    benchmark_df.to_csv(REPORTS_DIR / "model_benchmark_cv.csv", index=False, encoding="utf-8-sig")
+
+    # 5. Huấn luyện từng mô hình lõi trên 100% tập cũ và dự đoán trên tập mới
     probs_map: dict[str, object] = {}  # Lưu xác suất dự đoán lớp 1 của từng mô hình để xuất CSV và vẽ đồ thị
     for name, model in models.items():
         model.fit(X_train, y_train)  # Huấn luyện mô hình trên toàn bộ 600 mẫu cũ
@@ -290,8 +339,11 @@ def main() -> None:
         # Lưu mô hình đã huấn luyện xuống đĩa dạng `.joblib` để tái sử dụng cho suy luận (inference)
         joblib.dump(model, MODELS_DIR / f"{name}.joblib")
 
-        # Tính và lưu đầy đủ các chỉ số đánh giá trên dữ liệu mới
+        # Tính và lưu đầy đủ các chỉ số đánh giá trên dữ liệu mới kèm điểm 5-fold CV trên tập cũ
+        cv_mean, cv_std = cv_stats_core[name]
         results["models"][name] = {
+            "cv_5fold_roc_auc_mean": cv_mean,
+            "cv_5fold_roc_auc_std": cv_std,
             "new_data_roc_auc": round(float(roc_auc_score(y_new, probs)), 4),
             "new_data_pr_auc": round(float(average_precision_score(y_new, probs)), 4),
             "mean_predicted_prob": round(float(probs.mean()), 4),
@@ -359,6 +411,9 @@ def main() -> None:
             f"  + Ngưỡng 0.35: Acc={t35['accuracy']:.4f}, Prec={t35['precision']:.4f}, "
             f"Recall={t35['recall']:.4f}, F1={t35['f1']:.4f}, CM={t35['confusion_matrix']}"
         )
+
+    print("\n=== ĐỐI CHỨNG ĐA THUẬT TOÁN (STRATIFIED 5-FOLD CV & TẬP MỚI) ===")
+    print(benchmark_df.to_string(index=False))
 
     print("\n=== TOP 8 ĐẶC TRƯNG QUAN TRỌNG (RANDOM FOREST MDI) ===")
     print(imp_df.head(8).to_string(index=False))

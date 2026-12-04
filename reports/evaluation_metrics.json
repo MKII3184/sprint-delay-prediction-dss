@@ -1,6 +1,6 @@
 {
   "train_dataset": {
-    "source_file": "github_tasks_dataset.xlsx",
+    "source_file": "jira_spark_tasks_sample_600.xlsx",
     "num_records": 600,
     "created_at_min": "2026-07-24 04:09:11",
     "created_at_max": "2026-10-26 22:55:15",
@@ -34,6 +34,8 @@
   "features_count": 24,
   "models": {
     "logistic_regression": {
+      "cv_5fold_roc_auc_mean": 0.7227,
+      "cv_5fold_roc_auc_std": 0.017,
       "new_data_roc_auc": 0.869,
       "new_data_pr_auc": 0.4513,
       "mean_predicted_prob": 0.1318,
@@ -73,6 +75,8 @@
       }
     },
     "random_forest": {
+      "cv_5fold_roc_auc_mean": 0.7087,
+      "cv_5fold_roc_auc_std": 0.0455,
       "new_data_roc_auc": 0.7749,
       "new_data_pr_auc": 0.3987,
       "mean_predicted_prob": 0.3012,

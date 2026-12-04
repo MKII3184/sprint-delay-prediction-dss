@@ -1,7 +1,7 @@
 """Pipeline tiền xử lý và kỹ nghệ đặc trưng (Feature Engineering) cho dữ liệu mẫu cũ.
 
 Mục đích:
-- Đọc dữ liệu thô từ `data/raw/github_tasks_dataset.xlsx` (600 task, tỷ lệ 60% đúng hạn / 40% trễ hạn).
+- Đọc dữ liệu thô từ `data/raw/jira_spark_tasks_sample_600.xlsx` (600 task, tỷ lệ 60% đúng hạn / 40% trễ hạn).
 - Trích xuất 3 nhóm đặc trưng số học có sẵn tại thời điểm lập kế hoạch Sprint:
   1. Đặc trưng thời gian (Temporal Features)
   2. Đặc trưng văn bản từ tiêu đề (Text Features)
@@ -19,7 +19,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 
 # 1. Đọc dữ liệu thô
 # Đọc file Excel nguồn chứa 600 bản ghi thô và 12 cột ban đầu
-raw_df = pd.read_excel(BASE_DIR / "data" / "raw" / "github_tasks_dataset.xlsx")
+raw_df = pd.read_excel(BASE_DIR / "data" / "raw" / "jira_spark_tasks_sample_600.xlsx")
 
 # Tạo bản sao độc lập (deep copy) để không làm thay đổi bảng dữ liệu gốc `raw_df`
 df = raw_df.copy()

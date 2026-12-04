@@ -1,0 +1,7 @@
+﻿model,cv_5fold_roc_auc_mean,cv_5fold_roc_auc_std,new_data_roc_auc,new_data_pr_auc,new_recall_0_50,new_recall_0_35,new_accuracy_0_35
+Logistic Regression,0.7227,0.017,0.869,0.4513,0.2876,0.5686,0.8343
+Gaussian Naive Bayes,0.6542,0.0264,0.8508,0.4226,0.5359,0.5621,0.8119
+k-NN (k=11),0.6791,0.0608,0.8193,0.4043,0.1895,0.6863,0.8294
+Random Forest,0.7087,0.0455,0.7749,0.3987,0.2418,0.6928,0.8099
+Decision Tree (max_depth=6),0.659,0.069,0.6823,0.2864,0.3137,0.5817,0.7963
+SVM (RBF Kernel),0.7042,0.0369,0.4772,0.2663,0.2092,0.6471,0.2836
