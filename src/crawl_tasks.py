@@ -1,7 +1,10 @@
 import requests
 import pandas as pd
 from datetime import datetime
+from pathlib import Path
 import time
+
+BASE_DIR = Path(__file__).resolve().parent.parent
 
 # --- CẤU HÌNH HỆ THỐNG ---
 JIRA_URL = "https://issues.apache.org/jira/rest/api/2/search"
@@ -114,7 +117,8 @@ while start_at < TOTAL_TASKS_TO_FETCH:
 
 # Xuất ra file CSV hoàn chỉnh
 df = pd.DataFrame(records)
-output_file = "jira_tasks_dataset_refined.csv"
+output_file = BASE_DIR / "data" / "raw" / "jira_tasks_dataset_refined.csv"
+output_file.parent.mkdir(parents=True, exist_ok=True)
 df.to_csv(output_file, index=False, encoding="utf-8-sig")
 
 print(f"\n Đã lưu file: {output_file}")

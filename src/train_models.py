@@ -23,14 +23,18 @@ from sklearn.metrics import (
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 
-from crawl_new_tasks import crawl_tasks_after_cutoff
+try:
+    from src.crawl_new_tasks import crawl_tasks_after_cutoff
+except ImportError:
+    from crawl_new_tasks import crawl_tasks_after_cutoff
 
-BASE_DIR = Path(__file__).resolve().parent
-OLD_RAW_PATH = BASE_DIR / "github_tasks_dataset.xlsx"
-OLD_PROCESSED_PATH = BASE_DIR / "processed_tasks_dataset.csv"
-NEW_RAW_PATH = BASE_DIR / "jira_tasks_after_oct26.csv"
-NEW_PROCESSED_PATH = BASE_DIR / "processed_new_tasks_after_oct26.csv"
+BASE_DIR = Path(__file__).resolve().parent.parent
+OLD_RAW_PATH = BASE_DIR / "data" / "raw" / "github_tasks_dataset.xlsx"
+OLD_PROCESSED_PATH = BASE_DIR / "data" / "processed" / "processed_tasks_dataset.csv"
+NEW_RAW_PATH = BASE_DIR / "data" / "raw" / "jira_tasks_after_oct26.csv"
+NEW_PROCESSED_PATH = BASE_DIR / "data" / "processed" / "processed_new_tasks_after_oct26.csv"
 MODELS_DIR = BASE_DIR / "models"
+REPORTS_DIR = BASE_DIR / "reports"
 
 RANDOM_STATE = 42
 DEFAULT_THRESHOLD = 0.50
@@ -134,6 +138,7 @@ def save_plots(
 
 def main() -> None:
     MODELS_DIR.mkdir(parents=True, exist_ok=True)
+    REPORTS_DIR.mkdir(parents=True, exist_ok=True)
 
     train_df = pd.read_csv(OLD_PROCESSED_PATH)
     X_train = train_df.drop(columns=["is_delayed"])
@@ -195,7 +200,7 @@ def main() -> None:
     imp_df = importances.reset_index()
     imp_df.columns = ["feature", "importance"]
     imp_df["importance_pct"] = (imp_df["importance"] * 100).round(2)
-    imp_df.to_csv(MODELS_DIR / "feature_importance.csv", index=False, encoding="utf-8-sig")
+    imp_df.to_csv(REPORTS_DIR / "feature_importance.csv", index=False, encoding="utf-8-sig")
 
     pred_df = new_raw_df[["task_key", "title", "issue_type", "priority", "assignee", "created_at", "duration_days", "is_delayed"]].copy()
     pred_df = pred_df.rename(columns={"is_delayed": "actual_is_delayed"})
@@ -205,17 +210,17 @@ def main() -> None:
     pred_df["rf_prob"] = probs_map["random_forest"].round(4)
     pred_df["rf_pred_0_50"] = (probs_map["random_forest"] >= DEFAULT_THRESHOLD).astype(int)
     pred_df["rf_pred_0_35"] = (probs_map["random_forest"] >= DSS_THRESHOLD).astype(int)
-    pred_df.to_csv(MODELS_DIR / "new_data_predictions.csv", index=False, encoding="utf-8-sig")
+    pred_df.to_csv(REPORTS_DIR / "new_data_predictions.csv", index=False, encoding="utf-8-sig")
 
     save_plots(
         y_test=y_new,
         lr_probs=probs_map["logistic_regression"],
         rf_probs=probs_map["random_forest"],
         importances=importances,
-        output_dir=MODELS_DIR,
+        output_dir=REPORTS_DIR,
     )
 
-    with open(MODELS_DIR / "evaluation_metrics.json", "w", encoding="utf-8") as f:
+    with open(REPORTS_DIR / "evaluation_metrics.json", "w", encoding="utf-8") as f:
         json.dump(results, f, ensure_ascii=False, indent=2)
 
     print("=== TẬP HUẤN LUYỆN (100% DỮ LIỆU MẪU CŨ) ===")
@@ -246,7 +251,7 @@ def main() -> None:
 
     print("\n=== TOP 8 ĐẶC TRƯNG QUAN TRỌNG (RANDOM FOREST MDI) ===")
     print(imp_df.head(8).to_string(index=False))
-    print(f"\nĐã lưu file dự đoán chi tiết: {MODELS_DIR / 'new_data_predictions.csv'}")
+    print(f"\nĐã lưu file dự đoán chi tiết: {REPORTS_DIR / 'new_data_predictions.csv'}")
 
 
 if __name__ == "__main__":

@@ -10,25 +10,32 @@ Hệ thống học máy hỗ trợ **Project Manager / Scrum Master** nhận di�
 
 ```text
 .
-├── crawl_tasks.py                  # Cào 600 task mới nhất từ Apache Spark Jira REST API
-├── crawl_new_tasks.py              # Cào các task mới sau mốc 26/10/2026 để kiểm thử ngoài thời gian
-├── dataprocess.py                  # Tiền xử lý & tạo 24 đặc trưng số học từ github_tasks_dataset.xlsx
-├── train_models.py                 # Huấn luyện trên 100% tập mẫu cũ & đánh giá trên tập dữ liệu mới
-├── github_tasks_dataset.xlsx       # Tập dữ liệu mẫu gốc (600 task, 24/07/2026 – 26/10/2026, tỷ lệ 60/40)
-├── processed_tasks_dataset.csv     # Ma trận đặc trưng đã chuẩn hóa từ tập mẫu gốc (600 x 25)
-├── models/
+├── src/
+│   ├── __init__.py
+│   ├── crawl_tasks.py              # Cào 600 task mới nhất từ Apache Spark Jira REST API
+│   ├── crawl_new_tasks.py          # Cào các task mới sau mốc 26/10/2026 để kiểm thử ngoài thời gian
+│   ├── dataprocess.py              # Tiền xử lý & tạo 24 đặc trưng số học từ data/raw/github_tasks_dataset.xlsx
+│   └── train_models.py             # Huấn luyện trên 100% tập mẫu cũ & đánh giá trên tập dữ liệu mới
+├── data/
+│   ├── raw/
+│   │   └── github_tasks_dataset.xlsx       # Tập dữ liệu mẫu gốc (600 task, 24/07/2026 – 26/10/2026, tỷ lệ 60/40)
+│   └── processed/
+│       └── processed_tasks_dataset.csv     # Ma trận đặc trưng đã chuẩn hóa từ tập mẫu gốc (600 x 25)
+├── reports/
 │   ├── evaluation_metrics.json     # Báo cáo chỉ số ROC-AUC, PR-AUC, Precision, Recall, F1, Confusion Matrix
 │   ├── feature_importance.csv      # Độ quan trọng đặc trưng (Random Forest MDI)
 │   ├── roc_comparison.png          # Biểu đồ so sánh đường cong ROC trên dữ liệu mới
 │   └── feature_importance.png      # Biểu đồ Top 10 đặc trưng quan trọng nhất
-├── Hệ Thống Hỗ Trợ Ra Quyết Định Dự Báo Trễ Hạn Sprint (1).pdf  # Slide báo cáo đồ án
+├── docs/
+│   └── Hệ Thống Hỗ Trợ Ra Quyết Định Dự Báo Trễ Hạn Sprint.pdf  # Slide báo cáo đồ án
+├── models/                         # Chứa các file mô hình *.joblib khi chạy train_models.py (được gitignore)
 ├── requirements.txt                # Danh sách thư viện Python cần thiết
 ├── PythonApplication1.pyproj       # Cấu hình Visual Studio Python Project
 ├── PythonApplication1.slnx         # Visual Studio Solution
 └── .gitignore
 ```
 
-Các tệp sinh ra tự động trong quá trình cào lại dữ liệu và huấn luyện (`jira_tasks_*.csv`, `processed_new_tasks_after_oct26.csv`, `models/*.joblib`, `models/new_data_predictions.csv`) đã được đưa vào `.gitignore` để giữ repository gọn nhẹ; chỉ cần chạy lại các script là tái tạo đầy đủ.
+Các tệp sinh ra tự động trong quá trình cào lại dữ liệu và huấn luyện (`data/raw/jira_tasks_*.csv`, `data/processed/processed_new_tasks_after_oct26.csv`, `models/*.joblib`, `reports/new_data_predictions.csv`) đã được đưa vào `.gitignore` để giữ repository gọn nhẹ; chỉ cần chạy lại các script trong `src/` là tái tạo đầy đủ.
 
 ---
 
@@ -46,7 +53,7 @@ Các tệp sinh ra tự động trong quá trình cào lại dữ liệu và hu�
   - **Phân bố nhãn thực tế:** **873 đúng hạn (85.09%) / 153 trễ hạn (14.91%)**
 
 ### 24 đặc trưng đầu vào (chống rò rỉ dữ liệu)
-`dataprocess.py` loại bỏ toàn bộ biến chứa thông tin tương lai (`resolved_at`, `duration_days`) và các cột định danh thô (`task_key`, `title`, `assignee`, `priority`, `created_at`), giữ lại 3 nhóm biến số học:
+`src/dataprocess.py` loại bỏ toàn bộ biến chứa thông tin tương lai (`resolved_at`, `duration_days`) và các cột định danh thô (`task_key`, `title`, `assignee`, `priority`, `created_at`), giữ lại 3 nhóm biến số học:
 
 1. **Tải trọng & Lịch biểu (4 biến):**
    - `assignee_workload`: số lượng task người được giao đang đảm nhận trong tập dữ liệu.
@@ -71,20 +78,20 @@ Yêu cầu Python 3.10+.
 # 1. Cài đặt thư viện
 pip install -r requirements.txt
 
-# 2. (Tùy chọn) Tạo lại processed_tasks_dataset.csv từ github_tasks_dataset.xlsx
-python dataprocess.py
+# 2. (Tùy chọn) Tạo lại data/processed/processed_tasks_dataset.csv từ data/raw/github_tasks_dataset.xlsx
+python src/dataprocess.py
 
 # 3. Cào tập dữ liệu mới sau ngày 26/10/2026 từ Jira REST API
-python crawl_new_tasks.py
+python src/crawl_new_tasks.py
 
 # 4. Huấn luyện trên 100% tập mẫu cũ (600 task) và kiểm thử trên tập mới (1.026 task)
-python train_models.py
+python src/train_models.py
 ```
 
 Nếu muốn cào 600 task mới nhất tính đến thời điểm hiện tại:
 
 ```bash
-python crawl_tasks.py
+python src/crawl_tasks.py
 ```
 
 ---
@@ -102,7 +109,7 @@ Hai mô hình được huấn luyện trên **100% tập dữ liệu mẫu cũ**
 | **Random Forest** (`n_estimators=300, max_depth=8`) | 0.7749 | 0.3987 | `0.50` | 84.99% | 49.33% | 24.18% | 0.3246 | `[[835, 38], [116, 37]]` |
 | **Random Forest** (`n_estimators=300, max_depth=8`) | 0.7749 | 0.3987 | **`0.35` (DSS)** | 80.99% | 41.73% | **69.28%** | **0.5209** | `[[725, 148], [47, 106]]` |
 
-![ROC Comparison](models/roc_comparison.png)
+![ROC Comparison](reports/roc_comparison.png)
 
 ### Độ quan trọng đặc trưng (Random Forest MDI)
 
@@ -115,7 +122,7 @@ Hai mô hình được huấn luyện trên **100% tập dữ liệu mẫu cũ**
 | 5 | `created_hour` | **8.74%** | Khung giờ khởi tạo task |
 | 6 | `title_word_count` | **7.89%** | Số từ trong tiêu đề |
 
-![Feature Importance](models/feature_importance.png)
+![Feature Importance](reports/feature_importance.png)
 
 ---
 

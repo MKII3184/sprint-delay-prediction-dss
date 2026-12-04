@@ -9,9 +9,9 @@ from pathlib import Path
 import pandas as pd
 import requests
 
-BASE_DIR = Path(__file__).resolve().parent
-OLD_DATASET_PATH = BASE_DIR / "github_tasks_dataset.xlsx"
-OUTPUT_PATH = BASE_DIR / "jira_tasks_after_oct26.csv"
+BASE_DIR = Path(__file__).resolve().parent.parent
+OLD_DATASET_PATH = BASE_DIR / "data" / "raw" / "github_tasks_dataset.xlsx"
+OUTPUT_PATH = BASE_DIR / "data" / "raw" / "jira_tasks_after_oct26.csv"
 
 JIRA_URL = "https://issues.apache.org/jira/rest/api/2/search"
 PROJECT_KEY = "SPARK"

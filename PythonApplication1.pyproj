@@ -4,7 +4,7 @@
     <SchemaVersion>2.0</SchemaVersion>
     <ProjectGuid>5ca941d5-972d-4df6-b91f-9549d4295590</ProjectGuid>
     <ProjectHome>.</ProjectHome>
-    <StartupFile>crawl_tasks.py</StartupFile>
+    <StartupFile>src\train_models.py</StartupFile>
     <SearchPath>
     </SearchPath>
     <WorkingDirectory>.</WorkingDirectory>
@@ -21,10 +21,11 @@
     <EnableUnmanagedDebugging>false</EnableUnmanagedDebugging>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="crawl_new_tasks.py" />
-    <Compile Include="crawl_tasks.py" />
-    <Compile Include="dataprocess.py" />
-    <Compile Include="train_models.py" />
+    <Compile Include="src\__init__.py" />
+    <Compile Include="src\crawl_new_tasks.py" />
+    <Compile Include="src\crawl_tasks.py" />
+    <Compile Include="src\dataprocess.py" />
+    <Compile Include="src\train_models.py" />
   </ItemGroup>
   <Import Project="$(MSBuildExtensionsPath32)\Microsoft\VisualStudio\v$(VisualStudioVersion)\Python Tools\Microsoft.PythonTools.targets" />
   <!-- Uncomment the CoreCompile target to enable the Build command in

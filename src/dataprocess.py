@@ -1,7 +1,10 @@
+from pathlib import Path
 import pandas as pd
 
+BASE_DIR = Path(__file__).resolve().parent.parent
+
 # 1. Đọc dữ liệu thô
-raw_df = pd.read_excel("C:/Users/24110/OneDrive/Desktop/DA/PythonApplication1/github_tasks_dataset.xlsx")
+raw_df = pd.read_excel(BASE_DIR / "data" / "raw" / "github_tasks_dataset.xlsx")
 
 df = raw_df.copy()
 
@@ -41,7 +44,8 @@ leakage_and_raw_cols = ['task_key', 'title', 'priority', 'assignee', 'created_at
 processed_df = df.drop(columns=leakage_and_raw_cols)
 
 # 8. Lưu kết quả làm việc
-output_file = "processed_tasks_dataset.csv"
+output_file = BASE_DIR / "data" / "processed" / "processed_tasks_dataset.csv"
+output_file.parent.mkdir(parents=True, exist_ok=True)
 processed_df.to_csv(output_file, index=False, encoding="utf-8-sig")
 
 print(f"Xử lý thành công! Tập dữ liệu làm việc có {processed_df.shape[0]} dòng và {processed_df.shape[1]} đặc trưng số học.")
