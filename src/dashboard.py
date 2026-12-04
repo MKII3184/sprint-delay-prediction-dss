@@ -9,7 +9,7 @@ Tính năng chính:
    chọn 1 task bất kỳ hoặc nhập thông số mới, điều chỉnh tải trọng nhân sự (`assignee_workload`),
    độ chi tiết mô tả (`body_len`), độ ưu tiên... và gọi trực tiếp mô hình Random Forest & Logistic Regression
    (`.joblib`) để xem xác suất trễ hạn thay đổi theo thời gian thực.
-4. Tab Phân tích Mô tả (EDA), Ngoại lai (`1.5*IQR`) và Đối chứng 6 thuật toán (`5-Fold CV`).
+4. Tab Phân tích Mô tả (EDA) và so sánh 2 mô hình chính (Logistic Regression vs Random Forest).
 
 Chạy server:
     python src/dashboard.py
@@ -47,10 +47,8 @@ TRAIN_PROC_PATH = DATA_PROC_DIR / "processed_tasks_dataset.csv"
 NEW_RAW_PATH = DATA_RAW_DIR / "jira_tasks_after_oct26.csv"
 NEW_PRED_PATH = REPORTS_DIR / "new_data_predictions.csv"
 METRICS_JSON_PATH = REPORTS_DIR / "evaluation_metrics.json"
-BENCHMARK_CSV_PATH = REPORTS_DIR / "model_benchmark_cv.csv"
 FEAT_IMP_CSV_PATH = REPORTS_DIR / "feature_importance.csv"
 EDA_SUMMARY_CSV_PATH = REPORTS_DIR / "eda_summary.csv"
-EDA_OUTLIERS_CSV_PATH = REPORTS_DIR / "eda_outliers.csv"
 
 # Khởi tạo ứng dụng Flask, chỉ định thư mục chứa file HTML template
 app = Flask(__name__, template_folder=str(TEMPLATE_DIR))
@@ -92,10 +90,8 @@ def load_dashboard_state() -> dict[str, object]:
     with open(METRICS_JSON_PATH, "r", encoding="utf-8") as f:
         eval_metrics = json.load(f)
 
-    benchmark_records = pd.read_csv(BENCHMARK_CSV_PATH).to_dict(orient="records") if BENCHMARK_CSV_PATH.exists() else []
     feat_imp_records = pd.read_csv(FEAT_IMP_CSV_PATH).to_dict(orient="records") if FEAT_IMP_CSV_PATH.exists() else []
     eda_summary = pd.read_csv(EDA_SUMMARY_CSV_PATH).to_dict(orient="records") if EDA_SUMMARY_CSV_PATH.exists() else []
-    eda_outliers = pd.read_csv(EDA_OUTLIERS_CSV_PATH).to_dict(orient="records") if EDA_OUTLIERS_CSV_PATH.exists() else []
 
     return {
         "lr_model": lr_model,
@@ -103,10 +99,8 @@ def load_dashboard_state() -> dict[str, object]:
         "feature_columns": feature_columns,
         "tasks": merged_df.to_dict(orient="records"),
         "eval_metrics": eval_metrics,
-        "benchmark": benchmark_records,
         "feature_importance": feat_imp_records,
         "eda_summary": eda_summary,
-        "eda_outliers": eda_outliers,
     }
 
 
@@ -199,13 +193,11 @@ def index():
 
 @app.route("/api/overview", methods=["GET"])
 def api_overview():
-    """Trả về toàn bộ dữ liệu task, metadata, benchmark 6 mô hình, MDI và thống kê EDA dưới dạng JSON."""
+    """Trả về toàn bộ dữ liệu task, metadata, chỉ số 2 mô hình, MDI và thống kê EDA dưới dạng JSON."""
     return jsonify({
         "eval_metrics": STATE["eval_metrics"],
-        "benchmark": STATE["benchmark"],
         "feature_importance": STATE["feature_importance"],
         "eda_summary": STATE["eda_summary"],
-        "eda_outliers": STATE["eda_outliers"],
         "tasks": STATE["tasks"],
     })
 

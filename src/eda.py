@@ -1,17 +1,16 @@
-"""Phân tích dữ liệu khám phá (EDA), thống kê mô tả và phát hiện ngoại lai (Outlier Analysis).
+"""Phân tích dữ liệu khám phá (EDA) và thống kê mô tả cho dữ liệu Jira Sprint.
 
-Bám sát giáo trình:
-- `DS07-DM04-DescriptiveAnalysis-NoBA.ppt`: Xu hướng trung tâm (Mean, Median), độ phân tán
-  (Std, Quartiles Q1/Q3, IQR), độ lệch (Skewness, Kurtosis), Histogram, Boxplot, Bar Chart, Scatter/Correlation.
-- `DM08-Outlier.ppt`: Phát hiện điểm ngoại lai theo quy tắc Boxplot (`1.5 * IQR`) và phương pháp
-  thống kê Z-score (`|z| > 3` theo giả định phân phối chuẩn).
-- `DS04-DM03-DataPreProcess.ppt`: Kiểm tra chất lượng dữ liệu (missing values, duplicates, tương quan).
+Bám sát giáo trình `DS07-DM04-DescriptiveAnalysis-NoBA.ppt` và `DS04-DM03-DataPreProcess.ppt`:
+- Kiểm tra chất lượng dữ liệu (missing values, trùng lặp `task_key`).
+- Thống kê mô tả: xu hướng trung tâm (Mean, Median), độ phân tán (Std, Q1, Q3, IQR),
+  độ lệch phân phối (Skewness, Kurtosis).
+- Trực quan hóa phân bố bằng Histogram, tỷ lệ trễ theo nhóm (`issue_type`, `priority`)
+  và ma trận tương quan Pearson Heatmap.
 
 Đầu ra lưu vào thư mục `reports/`:
 - `eda_summary.csv`: Bảng thống kê mô tả chi tiết cho tập cũ (600) và tập mới (1.026).
-- `eda_outliers.csv`: Thống kê số lượng và tỷ lệ ngoại lai theo quy tắc 1.5*IQR và |Z| > 3.
 - `eda_correlation_with_target.csv`: Hệ số tương quan Pearson của từng đặc trưng với biến mục tiêu `is_delayed`.
-- `eda_distribution_boxplot.png`: Biểu đồ Histogram & Boxplot của `duration_days` và `body_len`.
+- `eda_distribution.png`: Biểu đồ Histogram của `duration_days` và `body_len`.
 - `eda_correlation_heatmap.png`: Bản đồ nhiệt ma trận tương quan các đặc trưng số học chính.
 - `eda_delay_by_category.png`: Biểu đồ tỷ lệ trễ hạn theo `issue_type` và `priority`.
 """
@@ -20,7 +19,7 @@ from __future__ import annotations  # Hỗ trợ cú pháp type hints hiện đ�
 
 from pathlib import Path  # Xử lý đường dẫn tệp đa nền tảng
 
-import matplotlib.pyplot as plt  # Thư viện vẽ biểu đồ Histogram, Boxplot, Bar Chart và Heatmap
+import matplotlib.pyplot as plt  # Thư viện vẽ biểu đồ Histogram, Bar Chart và Heatmap
 import numpy as np  # Thư viện tính toán mảng số học phục vụ vẽ trục và heatmap
 import pandas as pd  # Thư viện đọc Excel/CSV và tính các chỉ số thống kê mô tả
 
@@ -31,21 +30,19 @@ NEW_RAW_PATH = BASE_DIR / "data" / "raw" / "jira_tasks_after_oct26.csv"         
 OLD_PROCESSED_PATH = BASE_DIR / "data" / "processed" / "processed_tasks_dataset.csv" # Ma trận đặc trưng đã xử lý (600 x 25)
 REPORTS_DIR = BASE_DIR / "reports"                                                   # Thư mục lưu bảng và ảnh EDA
 
-# Các cột số học gốc cần kiểm tra phân phối và ngoại lai
+# Các cột số học gốc cần thống kê mô tả
 RAW_NUMERIC_COLS = ["duration_days", "body_len", "num_comments", "num_components"]
 
 
-def compute_descriptive_and_outliers(df: pd.DataFrame, dataset_label: str) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Tính bảng thống kê mô tả (DS07) và thống kê ngoại lai (DM08) cho một DataFrame thô.
+def compute_descriptive_summary(df: pd.DataFrame, dataset_label: str) -> pd.DataFrame:
+    """Tính bảng thống kê mô tả (DS07) cho một DataFrame thô.
 
     Args:
         df (pd.DataFrame): Bảng dữ liệu thô chứa các cột số trong `RAW_NUMERIC_COLS`, cộng `title` và `assignee`.
         dataset_label (str): Tên định danh tập dữ liệu (VD: "old_sample_600" hoặc "new_after_oct26").
 
     Returns:
-        tuple[pd.DataFrame, pd.DataFrame]:
-            - `summary_df`: Bảng thống kê Mean, Std, Min, Q1, Median, Q3, IQR, Max, Skewness, Kurtosis.
-            - `outlier_df`: Bảng thống kê ngưỡng Tukey (`1.5 * IQR`) và Z-score (`|z| > 3`).
+        pd.DataFrame: Bảng thống kê Mean, Std, Min, Q1, Median, Q3, IQR, Max, Skewness, Kurtosis.
     """
     work_df = df.copy()  # Tạo bản sao tránh sửa bảng gốc
     # Tạo thêm 2 biến dẫn xuất ngay khi phân tích mô tả để đánh giá độ dài tiêu đề và tải trọng người làm
@@ -55,7 +52,6 @@ def compute_descriptive_and_outliers(df: pd.DataFrame, dataset_label: str) -> tu
 
     cols_to_analyze = RAW_NUMERIC_COLS + ["title_len", "assignee_workload"]
     summary_rows: list[dict[str, object]] = []
-    outlier_rows: list[dict[str, object]] = []
 
     for col in cols_to_analyze:
         series = pd.to_numeric(work_df[col], errors="coerce").dropna()  # Ép kiểu số và loại NaN nếu có
@@ -83,76 +79,41 @@ def compute_descriptive_and_outliers(df: pd.DataFrame, dataset_label: str) -> tu
             "kurtosis": round(float(series.kurtosis()), 3), # Độ nhọn phân phối (excess kurtosis)
         })
 
-        # Quy tắc Boxplot / Tukey Fence (DS07 slide 24): ngoại lai nằm ngoài [Q1 - 1.5*IQR, Q3 + 1.5*IQR]
-        lower_fence = q1 - 1.5 * iqr
-        upper_fence = q3 + 1.5 * iqr
-        iqr_outliers = int(((series < lower_fence) | (series > upper_fence)).sum())
-
-        # Quy tắc Z-score (DM08 slide 16): |x - mean| / std > 3 (chỉ tính nếu std > 0)
-        if std_val > 0:
-            z_scores = (series - mean_val) / std_val
-            z_outliers = int((z_scores.abs() > 3.0).sum())
-        else:
-            z_outliers = 0
-
-        outlier_rows.append({
-            "dataset": dataset_label,
-            "feature": col,
-            "iqr_lower_fence": round(lower_fence, 3),
-            "iqr_upper_fence": round(upper_fence, 3),
-            "iqr_outlier_count": iqr_outliers,
-            "iqr_outlier_pct": round(iqr_outliers / len(series) * 100, 2),
-            "zscore_gt3_count": z_outliers,
-            "zscore_gt3_pct": round(z_outliers / len(series) * 100, 2),
-        })
-
-    return pd.DataFrame(summary_rows), pd.DataFrame(outlier_rows)
+    return pd.DataFrame(summary_rows)
 
 
-def plot_distribution_and_boxplots(old_df: pd.DataFrame, output_path: Path) -> None:
-    """Vẽ Histogram và Boxplot cho 2 biến lệch mạnh nhất (`duration_days` và `body_len`) trên tập mẫu cũ.
+def plot_distributions(old_df: pd.DataFrame, output_path: Path) -> None:
+    """Vẽ biểu đồ Histogram phân bố của `duration_days` và `body_len` trên tập mẫu cũ.
 
     Args:
         old_df (pd.DataFrame): Dữ liệu thô 600 task mẫu cũ.
         output_path (Path): Đường dẫn file ảnh PNG đầu ra.
     """
-    fig, axes = plt.subplots(2, 2, figsize=(12, 8))  # Lưới 2 hàng x 2 cột (trên: Histogram, dưới: Boxplot)
+    fig, axes = plt.subplots(1, 2, figsize=(11.5, 4.5))  # Lưới 1 hàng x 2 cột
 
-    # --- Hàng 1, Cột 1: Histogram của `duration_days` ---
+    # --- Cột trái: Histogram của `duration_days` ---
     dur = old_df["duration_days"]
-    axes[0, 0].hist(dur, bins=30, color="#0284c7", edgecolor="white", alpha=0.85)
+    axes[0].hist(dur, bins=30, color="#0284c7", edgecolor="white", alpha=0.85)
     # Vẽ đường đứng màu đỏ đánh dấu ngưỡng trễ hạn nghiệp vụ (5 ngày)
-    axes[0, 0].axvline(5.0, color="#dc2626", linestyle="--", linewidth=1.8, label="Ngưỡng trễ (5 ngày)")
-    axes[0, 0].axvline(dur.median(), color="#f59e0b", linestyle="-.", linewidth=1.6, label=f"Median = {dur.median():.2f}d")
-    axes[0, 0].set_title("Phân bố thời gian xử lý (duration_days)")
-    axes[0, 0].set_xlabel("Số ngày xử lý")
-    axes[0, 0].set_ylabel("Số lượng task")
-    axes[0, 0].legend()
-    axes[0, 0].grid(alpha=0.25)
+    axes[0].axvline(5.0, color="#dc2626", linestyle="--", linewidth=1.8, label="Ngưỡng trễ (5 ngày)")
+    axes[0].axvline(dur.median(), color="#f59e0b", linestyle="-.", linewidth=1.6, label=f"Median = {dur.median():.2f}d")
+    axes[0].set_title("Phân bố thời gian xử lý (duration_days)")
+    axes[0].set_xlabel("Số ngày xử lý")
+    axes[0].set_ylabel("Số lượng task")
+    axes[0].legend()
+    axes[0].grid(alpha=0.25)
 
-    # --- Hàng 1, Cột 2: Histogram của `body_len` ---
+    # --- Cột phải: Histogram của `body_len` ---
     blen = old_df["body_len"]
-    axes[0, 1].hist(blen, bins=30, color="#0ea5e9", edgecolor="white", alpha=0.85)
-    axes[0, 1].axvline(blen.median(), color="#f59e0b", linestyle="-.", linewidth=1.6, label=f"Median = {blen.median():.0f} ký tự")
-    axes[0, 1].set_title("Phân bố độ dài mô tả (body_len)")
-    axes[0, 1].set_xlabel("Số ký tự mô tả")
-    axes[0, 1].set_ylabel("Số lượng task")
-    axes[0, 1].legend()
-    axes[0, 1].grid(alpha=0.25)
+    axes[1].hist(blen, bins=30, color="#0ea5e9", edgecolor="white", alpha=0.85)
+    axes[1].axvline(blen.median(), color="#f59e0b", linestyle="-.", linewidth=1.6, label=f"Median = {blen.median():.0f} ký tự")
+    axes[1].set_title("Phân bố độ dài mô tả (body_len)")
+    axes[1].set_xlabel("Số ký tự mô tả")
+    axes[1].set_ylabel("Số lượng task")
+    axes[1].legend()
+    axes[1].grid(alpha=0.25)
 
-    # --- Hàng 2, Cột 1: Boxplot ngang của `duration_days` (hiển thị outlier > 1.5*IQR) ---
-    axes[1, 0].boxplot(dur, orientation="horizontal", patch_artist=True, boxprops={"facecolor": "#bae6fd", "color": "#0369a1"})
-    axes[1, 0].set_title("Boxplot duration_days (Nhận diện Outlier > 1.5×IQR)")
-    axes[1, 0].set_xlabel("Số ngày xử lý")
-    axes[1, 0].grid(axis="x", alpha=0.25)
-
-    # --- Hàng 2, Cột 2: Boxplot ngang của `body_len` ---
-    axes[1, 1].boxplot(blen, orientation="horizontal", patch_artist=True, boxprops={"facecolor": "#bae6fd", "color": "#0369a1"})
-    axes[1, 1].set_title("Boxplot body_len (Nhận diện Outlier > 1.5×IQR)")
-    axes[1, 1].set_xlabel("Số ký tự mô tả")
-    axes[1, 1].grid(axis="x", alpha=0.25)
-
-    fig.suptitle("Phân Tích Mô Tả & Ngoại Lai Tập Mẫu Huấn Luyện (n = 600)", fontsize=13, fontweight="bold")
+    fig.suptitle("Phân Tích Phân Bố Tập Mẫu Huấn Luyện (n = 600)", fontsize=13, fontweight="bold")
     plt.tight_layout()  # Tự động điều chỉnh khoảng cách giữa các ô biểu đồ tránh chồng chữ
     plt.savefig(output_path, dpi=150)
     plt.close(fig)
@@ -177,8 +138,10 @@ def plot_correlation_heatmap(processed_df: pd.DataFrame, output_path: Path) -> p
     target_corr["abs_r"] = target_corr["pearson_r"].abs()
     target_corr = target_corr.sort_values(by="abs_r", ascending=False).round(4)
 
-    # Chọn 10 cột tiêu biểu nhất (8 cột tương quan mạnh nhất với `is_delayed` + `assignee_workload` + `is_delayed`)
-    selected_cols = list(dict.fromkeys(["is_delayed", "assignee_workload", "body_len", "title_len", "priority_level"] + target_corr.head(6).index.tolist()))
+    # Chọn 10 cột tiêu biểu nhất (những cột tương quan mạnh nhất với `is_delayed` + biến chính)
+    selected_cols = list(
+        dict.fromkeys(["is_delayed", "assignee_workload", "body_len", "title_len", "priority_level"] + target_corr.head(6).index.tolist())
+    )
     corr_matrix = processed_df[selected_cols].corr(numeric_only=True)
 
     fig, ax = plt.subplots(figsize=(9, 7))
@@ -246,43 +209,35 @@ def plot_delay_by_category(old_df: pd.DataFrame, output_path: Path) -> None:
 
 
 def main() -> None:
-    """Chạy toàn bộ quy trình EDA: kiểm tra chất lượng dữ liệu, thống kê mô tả, ngoại lai và vẽ biểu đồ."""
+    """Chạy toàn bộ quy trình EDA: kiểm tra chất lượng dữ liệu, thống kê mô tả và vẽ biểu đồ."""
     REPORTS_DIR.mkdir(parents=True, exist_ok=True)  # Đảm bảo thư mục `reports/` tồn tại
 
     old_df = pd.read_excel(OLD_RAW_PATH)
     processed_df = pd.read_csv(OLD_PROCESSED_PATH)
 
-    # Tính thống kê mô tả & ngoại lai cho tập mẫu cũ (600 task)
-    old_summary, old_outliers = compute_descriptive_and_outliers(old_df, "old_sample_600")
+    # Tính thống kê mô tả cho tập mẫu cũ (600 task)
+    old_summary = compute_descriptive_summary(old_df, "old_sample_600")
     summaries = [old_summary]
-    outliers = [old_outliers]
 
-    # Nếu đã có tập dữ liệu mới (> 26/10), tính thêm để đối chiếu Data Drift giữa hai giai đoạn
+    # Nếu đã có tập dữ liệu mới (> 26/10), tính thêm để đối chiếu phân phối giữa hai giai đoạn
     if NEW_RAW_PATH.exists():
         new_df = pd.read_csv(NEW_RAW_PATH)
-        new_summary, new_outliers = compute_descriptive_and_outliers(new_df, "new_after_oct26")
+        new_summary = compute_descriptive_summary(new_df, "new_after_oct26")
         summaries.append(new_summary)
-        outliers.append(new_outliers)
 
     summary_all = pd.concat(summaries, ignore_index=True)
-    outliers_all = pd.concat(outliers, ignore_index=True)
-
-    # Lưu 2 bảng thống kê ra CSV
     summary_all.to_csv(REPORTS_DIR / "eda_summary.csv", index=False, encoding="utf-8-sig")
-    outliers_all.to_csv(REPORTS_DIR / "eda_outliers.csv", index=False, encoding="utf-8-sig")
 
     # Sinh 3 biểu đồ EDA và bảng tương quan với `is_delayed`
-    plot_distribution_and_boxplots(old_df, REPORTS_DIR / "eda_distribution_boxplot.png")
+    plot_distributions(old_df, REPORTS_DIR / "eda_distribution.png")
     corr_df = plot_correlation_heatmap(processed_df, REPORTS_DIR / "eda_correlation_heatmap.png")
     corr_df.to_csv(REPORTS_DIR / "eda_correlation_with_target.csv", index=False, encoding="utf-8-sig")
     plot_delay_by_category(old_df, REPORTS_DIR / "eda_delay_by_category.png")
 
     print("=== KIỂM TRA CHẤT LƯỢNG DỮ LIỆU TẬP MẪU CŨ ===")
     print(f"Số dòng: {len(old_df)} | Trùng task_key: {old_df['task_key'].duplicated().sum()} | Tổng giá trị null: {int(old_df.isna().sum().sum())}")
-    print("\n=== THỐNG KÊ MÔ TẢ & NGOẠI LAI (TẬP MẪU CŨ) ===")
+    print("\n=== THỐNG KÊ MÔ TẢ (TẬP MẪU CŨ) ===")
     print(old_summary[["feature", "mean", "median_50pct", "iqr", "skewness", "max"]].to_string(index=False))
-    print("\n=== PHÁT HIỆN NGOẠI LAI (1.5*IQR & |Z| > 3) ===")
-    print(old_outliers[["feature", "iqr_outlier_count", "iqr_outlier_pct", "zscore_gt3_count"]].to_string(index=False))
     print("\n=== TOP 8 ĐẶC TRƯNG TƯƠNG QUAN VỚI IS_DELAYED ===")
     print(corr_df.head(8).to_string(index=False))
     print(f"\nĐã lưu toàn bộ bảng & biểu đồ EDA vào: {REPORTS_DIR}")

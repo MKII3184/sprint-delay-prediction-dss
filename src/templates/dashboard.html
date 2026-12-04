@@ -340,7 +340,7 @@
   <nav class="nav-tabs">
     <button class="tab-btn active" onclick="switchTab('sprint', this)">1. Điều Phối Tiến Độ Sprint</button>
     <button class="tab-btn" onclick="switchTab('simulator', this)">2. Mô Phỏng What-If (Live AI)</button>
-    <button class="tab-btn" onclick="switchTab('analytics', this)">3. EDA, Ngoại Lai &amp; Đối Chứng 6 Mô Hình</button>
+    <button class="tab-btn" onclick="switchTab('analytics', this)">3. Phân Tích Mô Tả (EDA) &amp; Hiệu Năng Mô Hình</button>
   </nav>
 
   <main class="container">
@@ -573,19 +573,20 @@
       </div>
     </section>
 
-    <!-- TAB 3: EDA & MODEL BENCHMARK -->
+    <!-- TAB 3: EDA & CORE MODEL COMPARISON -->
     <section id="tab-analytics" class="panel">
       <div class="grid-2">
         <div class="card">
-          <div class="card-title"><span>Đối Chứng 6 Thuật Toán (5-Fold CV &amp; 1.026 Task Mới)</span></div>
+          <div class="card-title"><span>So Sánh 2 Mô Hình Lõi (5-Fold CV &amp; 1.026 Task Mới)</span></div>
           <div style="overflow-x:auto;">
             <table>
               <thead>
                 <tr>
-                  <th>Thuật Toán</th>
+                  <th>Mô Hình</th>
                   <th>CV 5-Fold AUC</th>
                   <th>New AUC</th>
                   <th>New PR-AUC</th>
+                  <th>Recall@0.50</th>
                   <th>Recall@0.35</th>
                 </tr>
               </thead>
@@ -600,7 +601,7 @@
       </div>
 
       <div class="card">
-        <div class="card-title"><span>Thống Kê Mô Tả &amp; Phát Hiện Ngoại Lai (`1.5 × IQR` và `|Z| &gt; 3`)</span></div>
+        <div class="card-title"><span>Thống Kê Mô Tả Tập Dữ Liệu (Mean, Median, IQR, Skewness)</span></div>
         <div style="overflow-x:auto;">
           <table>
             <thead>
@@ -609,11 +610,10 @@
                 <th>Đặc Trưng</th>
                 <th>Mean</th>
                 <th>Median</th>
+                <th>Q1 – Q3</th>
                 <th>IQR</th>
                 <th>Skewness</th>
                 <th>Max</th>
-                <th>Outlier (1.5×IQR)</th>
-                <th>Outlier (|Z|&gt;3)</th>
               </tr>
             </thead>
             <tbody id="edaTbody"></tbody>
@@ -879,13 +879,19 @@
     }
 
     function renderAnalyticsTab() {
-      document.getElementById('benchmarkTbody').innerHTML = DATA.benchmark.map(b => `
+      const m = DATA.eval_metrics.models;
+      const coreRows = [
+        { label: 'Random Forest (Lõi DSS)', data: m.random_forest },
+        { label: 'Logistic Regression (Cơ sở)', data: m.logistic_regression }
+      ];
+      document.getElementById('benchmarkTbody').innerHTML = coreRows.map(r => `
         <tr>
-          <td><strong>${b.model}</strong></td>
-          <td>${(b.cv_5fold_roc_auc_mean).toFixed(4)} ± ${b.cv_5fold_roc_auc_std.toFixed(4)}</td>
-          <td><strong>${b.new_data_roc_auc.toFixed(4)}</strong></td>
-          <td>${b.new_data_pr_auc.toFixed(4)}</td>
-          <td><strong>${(b.new_recall_0_35 * 100).toFixed(1)}%</strong></td>
+          <td><strong>${r.label}</strong></td>
+          <td>${r.data.cv_5fold_roc_auc_mean.toFixed(4)} ± ${r.data.cv_5fold_roc_auc_std.toFixed(4)}</td>
+          <td><strong>${r.data.new_data_roc_auc.toFixed(4)}</strong></td>
+          <td>${r.data.new_data_pr_auc.toFixed(4)}</td>
+          <td>${(r.data.threshold_0_50.recall * 100).toFixed(1)}%</td>
+          <td><strong>${(r.data.threshold_0_35.recall * 100).toFixed(1)}%</strong></td>
         </tr>
       `).join('');
 
@@ -899,24 +905,18 @@
         </div>
       `).join('');
 
-      const outMap = {};
-      DATA.eda_outliers.forEach(o => { outMap[o.dataset + '|' + o.feature] = o; });
-      document.getElementById('edaTbody').innerHTML = DATA.eda_summary.map(s => {
-        const o = outMap[s.dataset + '|' + s.feature] || {};
-        return `
-          <tr>
-            <td>${s.dataset === 'old_sample_600' ? 'Tập mẫu cũ (600)' : 'Tập mới (1.026)'}</td>
-            <td><strong>${s.feature}</strong></td>
-            <td>${s.mean}</td>
-            <td>${s.median_50pct}</td>
-            <td>${s.iqr}</td>
-            <td>${s.skewness}</td>
-            <td>${s.max}</td>
-            <td>${o.iqr_outlier_count ?? '-'} (${o.iqr_outlier_pct ?? '-'}%)</td>
-            <td>${o.zscore_gt3_count ?? '-'}</td>
-          </tr>
-        `;
-      }).join('');
+      document.getElementById('edaTbody').innerHTML = DATA.eda_summary.map(s => `
+        <tr>
+          <td>${s.dataset === 'old_sample_600' ? 'Tập mẫu cũ (600)' : 'Tập mới (1.026)'}</td>
+          <td><strong>${s.feature}</strong></td>
+          <td>${s.mean}</td>
+          <td>${s.median_50pct}</td>
+          <td>${s.q1_25pct} – ${s.q3_75pct}</td>
+          <td>${s.iqr}</td>
+          <td>${s.skewness}</td>
+          <td>${s.max}</td>
+        </tr>
+      `).join('');
     }
 
     async function init() {
