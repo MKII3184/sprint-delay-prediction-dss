@@ -1,0 +1,26 @@
+# Visual Studio / Python caches
+.vs/
+__pycache__/
+*.py[cod]
+*$py.class
+*.user
+*.suo
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Scratch & raw API sample files
+TextFile1.txt
+
+# Generated datasets & heavy model artifacts (reproducible via scripts)
+jira_tasks_dataset_refined.csv
+jira_tasks_after_oct26.csv
+processed_new_tasks_after_oct26.csv
+models/*.joblib
+models/new_data_predictions.csv
+
+# OS files
+Thumbs.db
+.DS_Store
