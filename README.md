@@ -16,7 +16,7 @@ Hệ thống học máy hỗ trợ **Project Manager / Scrum Master** nhận di�
 │   ├── crawl_new_tasks.py          # Cào các task mới sau mốc 26/10/2026 để kiểm thử ngoài thời gian
 │   ├── dataprocess.py              # Tiền xử lý & tạo 24 đặc trưng số học từ data/raw/jira_spark_tasks_sample_600.xlsx
 │   ├── eda.py                      # Phân tích mô tả (Mean, Median, IQR, Skewness, Histogram, Heatmap)
-│   ├── train_models.py             # Huấn luyện 100% tập mẫu cũ (LR & RF), tính 5-Fold CV & test trên tập mới
+│   ├── train_models.py             # Huấn luyện 80% tập cũ, kiểm thử 20% nội bộ -> test 1.026 task thực tế mới
 │   └── dashboard.py                # Flask Web Dashboard tương tác điều phối Sprint & mô phỏng What-If (Live AI)
 ├── data/
 │   ├── raw/
@@ -113,7 +113,7 @@ python src/eda.py
 # 4. Cào tập dữ liệu mới sau ngày 26/10/2026 từ Jira REST API
 python src/crawl_new_tasks.py
 
-# 5. Huấn luyện trên 100% tập cũ (LR & RF), tính 5-Fold CV & test trên 1.026 task mới
+# 5. Huấn luyện (80% Train = 480) -> Test nội bộ (20% = 120) -> Test thực tế (1.026 task mới)
 python src/train_models.py
 
 # 6. Khởi chạy Dashboard tương tác (mở trình duyệt tại http://127.0.0.1:8501)
@@ -132,25 +132,31 @@ python src/dashboard.py
 2. **Random Forest (`n_estimators=300, max_depth=8`):**
    - Là mô hình phi tuyến lõi mở rộng từ cây quyết định (`DS09`, dùng tiêu chuẩn chia nhánh **Gini Impurity**). Kết hợp **Bagging** trên 300 cây có giới hạn độ sâu `max_depth=8` (Prepruning) và bỏ phiếu mềm (**Soft Voting**) giúp giảm phương sai (chống Overfitting trên 600 mẫu), tự động bắt tương tác phi tuyến nhiều chiều, không cần chuẩn hóa thang đo và cung cấp độ quan trọng đặc trưng **MDI** (XAI).
 
-### Kết quả kiểm thử (5-Fold CV tập cũ & 1.026 task mới)
+### Kết quả đánh giá 2 bước: 20% Test nội bộ (120 task) → Dữ liệu thực tế mới (1.026 task)
 
-| Mô hình | CV 5-Fold AUC (Tập cũ) | New AUC | New PR-AUC | Ngưỡng | Accuracy | Precision | Recall | F1-Score | Confusion Matrix `[[TN, FP], [FN, TP]]` |
-| --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | --- |
-| **Logistic Regression** | **0.7227 ± 0.0170** | **0.8690** | **0.4513** | `0.50` | 83.72% | 43.14% | 28.76% | 0.3451 | `[[815, 58], [109, 44]]` |
-| **Logistic Regression** | **0.7227 ± 0.0170** | **0.8690** | **0.4513** | `0.35` | 83.43% | 45.55% | 56.86% | 0.5058 | `[[769, 104], [66, 87]]` |
-| **Random Forest** | 0.7087 ± 0.0455 | 0.7749 | 0.3987 | `0.50` | 84.99% | 49.33% | 24.18% | 0.3246 | `[[835, 38], [116, 37]]` |
-| **Random Forest** | 0.7087 ± 0.0455 | 0.7749 | 0.3987 | **`0.35` (DSS)** | 80.99% | 41.73% | **69.28%** | **0.5209** | `[[725, 148], [47, 106]]` |
+| Giai đoạn kiểm thử | Mô hình | ROC-AUC | PR-AUC | Ngưỡng | Accuracy | Precision | Recall | F1-Score | Confusion Matrix `[[TN, FP], [FN, TP]]` |
+| --- | --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | --- |
+| **Test 20% nội bộ** (`n=120`) | Logistic Regression | 0.7729 | 0.7037 | `0.50` | 71.67% | 65.22% | 62.50% | 0.6383 | `[[56, 16], [18, 30]]` |
+| **Test 20% nội bộ** (`n=120`) | Logistic Regression | 0.7729 | 0.7037 | `0.35` | 65.83% | 54.93% | 81.25% | 0.6555 | `[[40, 32], [9, 39]]` |
+| **Test 20% nội bộ** (`n=120`) | **Random Forest** | **0.7931** | **0.7461** | `0.50` | 72.50% | 68.29% | 58.33% | 0.6292 | `[[59, 13], [20, 28]]` |
+| **Test 20% nội bộ** (`n=120`) | **Random Forest** | **0.7931** | **0.7461** | **`0.35` (DSS)** | 69.17% | 57.97% | **83.33%** | **0.6838** | `[[43, 29], [8, 40]]` |
+| **Thực tế mới** (`n=1.026`) | **Logistic Regression** | **0.8705** | **0.4570** | `0.50` | 84.21% | 45.79% | 32.03% | 0.3769 | `[[815, 58], [104, 49]]` |
+| **Thực tế mới** (`n=1.026`) | **Logistic Regression** | **0.8705** | **0.4570** | `0.35` | 83.33% | 45.54% | 60.13% | 0.5183 | `[[763, 110], [61, 92]]` |
+| **Thực tế mới** (`n=1.026`) | Random Forest | 0.7644 | 0.3902 | `0.50` | 83.63% | 42.11% | 26.14% | 0.3226 | `[[818, 55], [113, 40]]` |
+| **Thực tế mới** (`n=1.026`) | **Random Forest** | 0.7644 | 0.3902 | **`0.35` (DSS)** | 78.56% | 38.33% | **71.90%** | 0.5000 | `[[696, 177], [43, 110]]` |
+
+*(5-Fold Stratified CV trên 80% Train = 480 mẫu: Logistic Regression `0.6607 ± 0.0270`, Random Forest `0.6725 ± 0.0576`.)*
 
 ![ROC Comparison](reports/roc_comparison.png)
 
-### Độ quan trọng đặc trưng (Random Forest MDI)
+### Độ quan trọng đặc trưng (Random Forest MDI — 80% Train)
 
-1. `assignee_workload`: **18.65%**
-2. `body_len`: **14.41%**
-3. `title_len`: **10.86%**
-4. `priority_level`: **9.45%**
-5. `created_hour`: **8.74%**
-6. `title_word_count`: **7.89%**
+1. `assignee_workload`: **17.93%**
+2. `body_len`: **14.74%**
+3. `title_len`: **10.67%**
+4. `created_hour`: **9.83%**
+5. `priority_level`: **8.36%**
+6. `title_word_count`: **8.04%**
 
 ![Feature Importance](reports/feature_importance.png)
 
@@ -159,7 +165,7 @@ python src/dashboard.py
 ## 6. Giới hạn kỹ thuật & Hướng khắc phục khi triển khai thực tế
 
 1. **Tối ưu chi phí sai lầm theo ngưỡng DSS (`0.35`):**
-   - Trong quản lý Sprint, bỏ sót task trễ (**False Negative**) gây vỡ Sprint; cảnh báo nhầm (**False Positive**) chỉ tốn 2–3 phút kiểm tra trong Daily Standup. Hạ ngưỡng từ `0.50` xuống `0.35` giúp Random Forest nâng Recall từ **24.18%** lên **69.28%** (bắt được 106/153 task trễ, thời gian trễ trung bình `12.35` ngày).
+   - Trong quản lý Sprint, bỏ sót task trễ (**False Negative**) gây vỡ Sprint; cảnh báo nhầm (**False Positive**) chỉ tốn 2–3 phút kiểm tra trong Daily Standup. Hạ ngưỡng từ `0.50` xuống `0.35` giúp Random Forest nâng Recall từ **58.33% → 83.33%** (trên 20% Test nội bộ) và từ **26.14% → 71.90%** trên 1.026 task thực tế mới (bắt được 110/153 task trễ, thời gian trễ trung bình `12.20` ngày).
 2. **Trượt phân phối (`Data Drift` & `Label Shift`) ở `assignee_workload`:**
    - Tỷ lệ trễ thực tế giảm từ **40%** (tập cũ) xuống **14.91%** (tập mới). Đồng thời, `assignee_workload` đếm theo tổng số task trong cả batch nên thang đo tăng từ `max = 47` (600 task) lên `max = 573` (1.026 task).
    - **Hướng khắc phục khi vận hành thật:** Tính `assignee_workload` theo **cửa sổ trượt cố định** (ví dụ: số task đang mở của lập trình viên trong 7 hoặc 14 ngày gần nhất) và hiệu chỉnh xác suất (Platt Scaling / Isotonic Regression) định kỳ.

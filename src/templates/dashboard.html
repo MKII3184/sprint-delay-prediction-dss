@@ -577,17 +577,17 @@
     <section id="tab-analytics" class="panel">
       <div class="grid-2">
         <div class="card">
-          <div class="card-title"><span>So Sánh 2 Mô Hình Lõi (5-Fold CV &amp; 1.026 Task Mới)</span></div>
+          <div class="card-title"><span>So Sánh 2 Mô Hình Lõi (Test 20% Nội Bộ &amp; 1.026 Task Thực Tế)</span></div>
           <div style="overflow-x:auto;">
             <table>
               <thead>
                 <tr>
                   <th>Mô Hình</th>
-                  <th>CV 5-Fold AUC</th>
-                  <th>New AUC</th>
-                  <th>New PR-AUC</th>
-                  <th>Recall@0.50</th>
-                  <th>Recall@0.35</th>
+                  <th>Test 20% AUC</th>
+                  <th>Test 20% Recall@0.35</th>
+                  <th>Thực Tế AUC</th>
+                  <th>Thực Tế Recall@0.50</th>
+                  <th>Thực Tế Recall@0.35</th>
                 </tr>
               </thead>
               <tbody id="benchmarkTbody"></tbody>
@@ -884,16 +884,19 @@
         { label: 'Random Forest (Lõi DSS)', data: m.random_forest },
         { label: 'Logistic Regression (Cơ sở)', data: m.logistic_regression }
       ];
-      document.getElementById('benchmarkTbody').innerHTML = coreRows.map(r => `
+      document.getElementById('benchmarkTbody').innerHTML = coreRows.map(r => {
+        const t20 = r.data.internal_test_20pct;
+        const treal = r.data.new_real_data;
+        return `
         <tr>
           <td><strong>${r.label}</strong></td>
-          <td>${r.data.cv_5fold_roc_auc_mean.toFixed(4)} ± ${r.data.cv_5fold_roc_auc_std.toFixed(4)}</td>
-          <td><strong>${r.data.new_data_roc_auc.toFixed(4)}</strong></td>
-          <td>${r.data.new_data_pr_auc.toFixed(4)}</td>
-          <td>${(r.data.threshold_0_50.recall * 100).toFixed(1)}%</td>
-          <td><strong>${(r.data.threshold_0_35.recall * 100).toFixed(1)}%</strong></td>
+          <td><strong>${t20.roc_auc.toFixed(4)}</strong></td>
+          <td><strong>${(t20.threshold_0_35.recall * 100).toFixed(1)}%</strong></td>
+          <td><strong>${treal.roc_auc.toFixed(4)}</strong></td>
+          <td>${(treal.threshold_0_50.recall * 100).toFixed(1)}%</td>
+          <td><strong>${(treal.threshold_0_35.recall * 100).toFixed(1)}%</strong></td>
         </tr>
-      `).join('');
+      `;}).join('');
 
       const topImp = DATA.feature_importance.slice(0, 8);
       const maxPct = Math.max(...topImp.map(x => x.importance_pct), 1);
@@ -922,10 +925,10 @@
     async function init() {
       const res = await fetch('/api/overview');
       DATA = await res.json();
-      const tr = DATA.eval_metrics.train_dataset;
+      const sp = DATA.eval_metrics.split_config;
       const te = DATA.eval_metrics.test_new_dataset;
       document.getElementById('datasetBadge').textContent =
-        `Train: ${tr.num_records} tasks (60/40) • Test mới: ${te.num_records} tasks (26/10–04/12)`;
+        `Train 80%: ${sp.train_size} • Test 20%: ${sp.internal_test_size} • Thực tế mới: ${te.num_records}`;
 
       const types = [...new Set(DATA.tasks.map(t => t.issue_type))].sort();
       types.forEach(tp => document.getElementById('typeFilter').insertAdjacentHTML('beforeend', `<option value="${tp}">${tp}</option>`));

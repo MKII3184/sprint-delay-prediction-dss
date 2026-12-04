@@ -1,81 +1,70 @@
-"""Huấn luyện trên 100% dữ liệu mẫu cũ (60% đúng hạn / 40% trễ hạn) và kiểm thử trên dữ liệu Jira mới sau 26/10/2026.
+"""Huấn luyện mô hình theo quy trình chuẩn 2 giai đoạn:
+1. Tách tập mẫu cũ (600 task, 24/07–26/10/2026, tỷ lệ 60% đúng hạn / 40% trễ hạn) theo tỷ lệ
+   80% Train (480 task) / 20% Test nội bộ (120 task) phân tầng (`stratify=y`).
+2. Sau khi đánh giá trên 20% Test nội bộ, đem các mô hình đã huấn luyện đi kiểm thử tiếp trên
+   tập dữ liệu thực tế mới cào từ Jira sau ngày 26/10/2026 (`data/raw/jira_tasks_after_oct26.csv`).
 
-Luồng thực thi chính:
-1. Đọc toàn bộ 600 bản ghi đã xử lý từ `data/processed/processed_tasks_dataset.csv` làm tập huấn luyện (100%, không cắt test nội bộ).
-2. Đọc tập dữ liệu mới sau ngày 26/10/2026 từ `data/raw/jira_tasks_after_oct26.csv` (tự động cào nếu chưa có),
-   áp dụng cùng quy trình kỹ nghệ đặc trưng và căn chỉnh đúng 24 cột của tập huấn luyện.
-3. Tính Stratified 5-Fold Cross-Validation ROC-AUC trên tập mẫu cũ và huấn luyện 2 mô hình chính của đồ án:
-   - Logistic Regression (kèm StandardScaler)
-   - Random Forest (`n_estimators=300, max_depth=8`)
-4. Đánh giá trên tập dữ liệu mới theo ROC-AUC, PR-AUC và tại 2 ngưỡng xác suất:
-   - Ngưỡng mặc định `0.50`
-   - Ngưỡng DSS `0.35` (ưu tiên tăng Recall để giảm bỏ sót task trễ)
-5. Xuất mô hình (`.joblib`), bảng dự đoán chi tiết, báo cáo JSON/CSV và biểu đồ PNG vào `models/` và `reports/`.
+Đầu ra lưu vào `models/` và `reports/`:
+- `models/logistic_regression.joblib`, `models/random_forest.joblib`
+- `reports/evaluation_metrics.json`: đầy đủ chỉ số trên cả 20% Test nội bộ và tập thực tế mới.
+- `reports/feature_importance.csv`, `reports/feature_importance.png`
+- `reports/roc_comparison.png`: biểu đồ ROC 2 khung (20% Test nội bộ vs Dữ liệu thực tế mới).
+- `reports/new_data_predictions.csv`: dự đoán chi tiết từng task trên tập dữ liệu thực tế mới.
 """
 
-from __future__ import annotations  # Hỗ trợ đánh giá kiểu trả về (type hints) linh hoạt
+from __future__ import annotations  # Hỗ trợ cú pháp type hints hiện đại
 
-import json  # Dùng để ghi báo cáo kết quả đánh giá ra file JSON có cấu trúc
-from pathlib import Path  # Xử lý đường dẫn tệp tin độc lập hệ điều hành
+import json  # Ghi báo cáo chỉ số đánh giá ra file JSON
+from pathlib import Path  # Xử lý đường dẫn tệp đa nền tảng
 
-import joblib  # Thư viện lưu/tải mô hình scikit-learn hiệu năng cao dưới dạng file `.joblib`
-import matplotlib.pyplot as plt  # Thư viện vẽ biểu đồ đường cong ROC và độ quan trọng đặc trưng
-import pandas as pd  # Thư viện xử lý dữ liệu bảng (DataFrame, Series)
-from sklearn.ensemble import RandomForestClassifier  # Mô hình phân loại Rừng ngẫu nhiên (phi tuyến)
+import joblib  # Lưu/tải mô hình scikit-learn
+import matplotlib.pyplot as plt  # Vẽ đường cong ROC và độ quan trọng đặc trưng
+import pandas as pd  # Xử lý DataFrame
+from sklearn.ensemble import RandomForestClassifier  # Mô hình Rừng ngẫu nhiên (phi tuyến)
 from sklearn.linear_model import LogisticRegression  # Mô hình Hồi quy Logistic (tuyến tính cơ sở)
 from sklearn.metrics import (
-    accuracy_score,           # Tỷ lệ dự đoán đúng tổng thể: (TP + TN) / Tổng mẫu
-    average_precision_score,  # Diện tích dưới đường cong Precision-Recall (PR-AUC), hữu ích khi nhãn mới lệch (14.9% trễ)
+    accuracy_score,           # Tỷ lệ dự đoán đúng tổng thể
+    average_precision_score,  # Diện tích dưới đường cong Precision-Recall (PR-AUC)
     confusion_matrix,         # Ma trận nhầm lẫn [[TN, FP], [FN, TP]]
     f1_score,                 # Trung bình điều hòa giữa Precision và Recall
     precision_score,          # Độ chính xác cảnh báo trễ: TP / (TP + FP)
-    recall_score,             # Độ phủ bắt đúng task trễ: TP / (TP + FN) - chỉ số trọng tâm của DSS
-    roc_auc_score,            # Diện tích dưới đường cong ROC (đo khả năng xếp hạng rủi ro mọi ngưỡng)
-    roc_curve,                # Tính cặp tọa độ (FPR, TPR) qua các ngưỡng xác suất để vẽ đường ROC
+    recall_score,             # Độ phủ bắt đúng task trễ: TP / (TP + FN)
+    roc_auc_score,            # Diện tích dưới đường cong ROC
+    roc_curve,                # Tọa độ (FPR, TPR) để vẽ đường cong ROC
 )
-from sklearn.model_selection import StratifiedKFold, cross_val_score  # Kiểm định chéo phân tầng 5-Fold trên tập cũ
-from sklearn.pipeline import Pipeline  # Gộp nhiều bước tiền xử lý + mô hình thành 1 pipeline thống nhất
-from sklearn.preprocessing import StandardScaler  # Chuẩn hóa đặc trưng về trung bình 0, độ lệch chuẩn 1 cho Logistic Regression
+from sklearn.model_selection import StratifiedKFold, cross_val_score, train_test_split  # Chia 80/20 phân tầng & 5-Fold CV
+from sklearn.pipeline import Pipeline  # Chuỗi chuẩn hóa + mô hình
+from sklearn.preprocessing import StandardScaler  # Chuẩn hóa Z-score cho Logistic Regression
 
-# Hỗ trợ import cả khi chạy trực tiếp `python src/train_models.py` lẫn chạy dạng module `python -m src.train_models`
+# Hỗ trợ chạy cả `python src/train_models.py` lẫn `python -m src.train_models`
 try:
     from src.crawl_new_tasks import crawl_tasks_after_cutoff
 except ImportError:
     from crawl_new_tasks import crawl_tasks_after_cutoff
 
-# --- ĐỊNH NGHĨA ĐƯỜNG DẪN THƯ MỤC VÀ TỆP DỮ LIỆU ---
-BASE_DIR = Path(__file__).resolve().parent.parent                                           # Thư mục gốc project
-OLD_RAW_PATH = BASE_DIR / "data" / "raw" / "jira_spark_tasks_sample_600.xlsx"             # Dữ liệu thô tập cũ (600 task)
-OLD_PROCESSED_PATH = BASE_DIR / "data" / "processed" / "processed_tasks_dataset.csv"        # Ma trận đặc trưng tập cũ
-NEW_RAW_PATH = BASE_DIR / "data" / "raw" / "jira_tasks_after_oct26.csv"                     # Dữ liệu thô tập mới (> 26/10)
-NEW_PROCESSED_PATH = BASE_DIR / "data" / "processed" / "processed_new_tasks_after_oct26.csv"  # Ma trận đặc trưng tập mới
-MODELS_DIR = BASE_DIR / "models"                                                            # Thư mục lưu file mô hình `.joblib`
-REPORTS_DIR = BASE_DIR / "reports"                                                          # Thư mục lưu báo cáo, CSV dự đoán và ảnh
+# --- ĐỊNH NGHĨA ĐƯỜNG DẪN THƯ MỤC VÀ TỆP ---
+BASE_DIR = Path(__file__).resolve().parent.parent
+OLD_RAW_PATH = BASE_DIR / "data" / "raw" / "jira_spark_tasks_sample_600.xlsx"
+OLD_PROCESSED_PATH = BASE_DIR / "data" / "processed" / "processed_tasks_dataset.csv"
+NEW_RAW_PATH = BASE_DIR / "data" / "raw" / "jira_tasks_after_oct26.csv"
+NEW_PROCESSED_PATH = BASE_DIR / "data" / "processed" / "processed_new_tasks_after_oct26.csv"
+MODELS_DIR = BASE_DIR / "models"
+REPORTS_DIR = BASE_DIR / "reports"
 
-# --- HẰNG SỐ CẤU HÌNH MÔ HÌNH & ĐẶC TRƯNG ---
-RANDOM_STATE = 42          # Hạt giống ngẫu nhiên cố định giúp kết quả huấn luyện tái lập giống nhau qua mỗi lần chạy
-DEFAULT_THRESHOLD = 0.50   # Ngưỡng phân loại nhị phân mặc định của các thuật toán xác suất
-DSS_THRESHOLD = 0.35       # Ngưỡng quyết định hạ thấp cho DSS nhằm tối đa hóa Recall (giảm bỏ sót rủi ro trễ)
+# --- THAM SỐ HUẤN LUYỆN & NGƯỠNG QUYẾT ĐỊNH ---
+RANDOM_STATE = 42          # Hạt giống ngẫu nhiên cố định để tái lập kết quả chia 80/20 và huấn luyện
+TEST_SIZE = 0.20           # Tỷ lệ tách tập kiểm thử nội bộ: 20% (120 mẫu), giữ lại 80% (480 mẫu) để train
+DEFAULT_THRESHOLD = 0.50   # Ngưỡng phân loại mặc định
+DSS_THRESHOLD = 0.35       # Ngưỡng DSS ưu tiên Recall giảm bỏ sót trễ hạn
 
-# Danh sách 10 từ khóa kỹ thuật trích xuất từ tiêu đề (giống hệt `src/dataprocess.py`)
 KEYWORDS = ["fix", "support", "add", "test", "fail", "error", "cleanup", "release", "doc", "sql"]
-# Bảng ánh xạ thứ bậc ưu tiên từ cao xuống thấp (giống hệt `src/dataprocess.py`)
 PRIORITY_RANK = {"Blocker": 5, "Critical": 4, "Major": 3, "Minor": 2, "Trivial": 1}
 
 
 def summarize_raw_dataset(df: pd.DataFrame, source_name: str) -> dict[str, object]:
-    """Tạo thống kê khoảng thời gian và phân bố nhãn cho một tập dữ liệu thô.
-
-    Args:
-        df (pd.DataFrame): Bảng dữ liệu thô chứa tối thiểu các cột `created_at`, `resolved_at`, `is_delayed`.
-        source_name (str): Tên tệp nguồn dùng để ghi chú trong báo cáo JSON.
-
-    Returns:
-        dict[str, object]: Từ điển gồm số lượng bản ghi, khoảng thời gian min/max của `created_at` và `resolved_at`,
-            số lượng và tỷ lệ phần trăm từng nhãn `is_delayed`.
-    """
-    created = pd.to_datetime(df["created_at"])   # Chuyển cột thời gian tạo về kiểu datetime
-    resolved = pd.to_datetime(df["resolved_at"]) # Chuyển cột thời gian đóng về kiểu datetime
+    """Tạo thống kê khoảng thời gian và phân bố nhãn cho một tập dữ liệu thô."""
+    created = pd.to_datetime(df["created_at"])
+    resolved = pd.to_datetime(df["resolved_at"])
     ratio = df["is_delayed"].value_counts(normalize=True).round(4).to_dict()
     counts = df["is_delayed"].value_counts().to_dict()
     return {
@@ -91,26 +80,13 @@ def summarize_raw_dataset(df: pd.DataFrame, source_name: str) -> dict[str, objec
 
 
 def preprocess_raw_tasks(raw_df: pd.DataFrame, feature_columns: list[str]) -> tuple[pd.DataFrame, pd.Series]:
-    """Áp dụng cùng pipeline kỹ nghệ đặc trưng như `dataprocess.py` và căn chỉnh đúng cột huấn luyện.
-
-    Args:
-        raw_df (pd.DataFrame): DataFrame dữ liệu thô của tập mới (`jira_tasks_after_oct26.csv`).
-        feature_columns (list[str]): Danh sách chính xác tên và thứ tự 24 cột đặc trưng của tập huấn luyện.
-
-    Returns:
-        tuple[pd.DataFrame, pd.Series]:
-            - `X_new`: Ma trận đặc trưng số học có đúng 24 cột khớp `feature_columns`.
-            - `y_new`: Chuỗi nhãn thực tế `is_delayed` (0 hoặc 1).
-    """
+    """Áp dụng cùng pipeline kỹ nghệ đặc trưng như `dataprocess.py` và căn chỉnh đúng 24 cột huấn luyện."""
     df = raw_df.copy()
-
-    # 1. Trích xuất đặc trưng thời gian từ `created_at`
     df["created_at"] = pd.to_datetime(df["created_at"])
-    df["created_hour"] = df["created_at"].dt.hour                                # Giờ trong ngày (0..23)
-    df["created_dayofweek"] = df["created_at"].dt.dayofweek                      # Thứ trong tuần (0=Thứ 2..6=CN)
-    df["is_created_weekend"] = df["created_dayofweek"].isin([5, 6]).astype(int)  # 1 nếu tạo vào cuối tuần
+    df["created_hour"] = df["created_at"].dt.hour
+    df["created_dayofweek"] = df["created_at"].dt.dayofweek
+    df["is_created_weekend"] = df["created_dayofweek"].isin([5, 6]).astype(int)
 
-    # 2. Trích xuất đặc trưng văn bản từ `title`
     titles = df["title"].fillna("").astype(str)
     df["title_len"] = titles.str.len()
     df["title_word_count"] = titles.apply(lambda x: len(x.split()))
@@ -118,33 +94,20 @@ def preprocess_raw_tasks(raw_df: pd.DataFrame, feature_columns: list[str]) -> tu
     for kw in KEYWORDS:
         df[f"kw_{kw}"] = lower_titles.str.contains(kw, regex=False).astype(int)
 
-    # 3. Tính tải trọng nhân sự (`assignee_workload`) trong tập dữ liệu
     assignees = df["assignee"].fillna("Unassigned")
     workload_dict = assignees.value_counts().to_dict()
     df["assignee_workload"] = assignees.map(workload_dict).astype(int)
 
-    # 4. Mã hóa mức ưu tiên (Ordinal) và loại task (One-Hot)
     df["priority_level"] = df["priority"].map(PRIORITY_RANK).fillna(3).astype(int)
     df = pd.get_dummies(df, columns=["issue_type"], prefix="type", dtype=int)
 
-    # 5. Tách nhãn mục tiêu và căn chỉnh ma trận đặc trưng
     y_new = df["is_delayed"].astype(int)
     X_new = df.reindex(columns=feature_columns, fill_value=0)
     return X_new, y_new
 
 
 def evaluate_at_threshold(y_true: pd.Series, probs, threshold: float) -> dict[str, object]:
-    """Tính các chỉ số phân loại tại một ngưỡng quyết định xác suất.
-
-    Args:
-        y_true (pd.Series): Nhãn thực tế (0 = đúng hạn, 1 = trễ hạn).
-        probs (array-like): Mảng xác suất dự đoán lớp 1 (trễ hạn) do mô hình trả về, nằm trong [0, 1].
-        threshold (float): Ngưỡng cắt xác suất; mẫu có `probs >= threshold` được dự đoán là 1 (trễ hạn).
-
-    Returns:
-        dict[str, object]: Từ điển chứa `threshold`, `accuracy`, `precision`, `recall`, `f1`,
-            và `confusion_matrix` dạng `[[TN, FP], [FN, TP]]`.
-    """
+    """Tính các chỉ số phân loại tại một ngưỡng xác suất xác định."""
     preds = (probs >= threshold).astype(int)
     return {
         "threshold": threshold,
@@ -156,45 +119,72 @@ def evaluate_at_threshold(y_true: pd.Series, probs, threshold: float) -> dict[st
     }
 
 
+def evaluate_split(y_true: pd.Series, probs) -> dict[str, object]:
+    """Đánh giá đầy đủ ROC-AUC, PR-AUC và các chỉ số tại ngưỡng 0.50 & 0.35 cho một tập test."""
+    return {
+        "num_records": int(len(y_true)),
+        "delayed_count": int(y_true.sum()),
+        "delayed_ratio": round(float(y_true.mean()), 4),
+        "roc_auc": round(float(roc_auc_score(y_true, probs)), 4),
+        "pr_auc": round(float(average_precision_score(y_true, probs)), 4),
+        "mean_predicted_prob": round(float(probs.mean()), 4),
+        "threshold_0_50": evaluate_at_threshold(y_true, probs, DEFAULT_THRESHOLD),
+        "threshold_0_35": evaluate_at_threshold(y_true, probs, DSS_THRESHOLD),
+    }
+
+
 def save_plots(
-    y_test: pd.Series,
-    lr_probs,
-    rf_probs,
+    y_test_holdout: pd.Series,
+    lr_probs_holdout,
+    rf_probs_holdout,
+    y_new: pd.Series,
+    lr_probs_new,
+    rf_probs_new,
     importances: pd.Series,
     output_dir: Path,
 ) -> None:
-    """Lưu biểu đồ đường cong ROC trên tập dữ liệu mới và top đặc trưng quan trọng.
+    """Lưu biểu đồ ROC so sánh 2 giai đoạn test (20% nội bộ & thực tế mới) và Top 10 Feature Importance."""
+    fig, axes = plt.subplots(1, 2, figsize=(12, 5))
 
-    Args:
-        y_test (pd.Series): Nhãn thực tế của tập kiểm thử mới.
-        lr_probs (array-like): Xác suất dự đoán trễ hạn của Logistic Regression trên tập mới.
-        rf_probs (array-like): Xác suất dự đoán trễ hạn của Random Forest trên tập mới.
-        importances (pd.Series): Chuỗi độ quan trọng đặc trưng (MDI) đã sắp xếp giảm dần theo index tên cột.
-        output_dir (Path): Thư mục đích để lưu 2 file ảnh `.png` (`reports/`).
-    """
-    lr_fpr, lr_tpr, _ = roc_curve(y_test, lr_probs)
-    rf_fpr, rf_tpr, _ = roc_curve(y_test, rf_probs)
+    # Khung trái: ROC trên 20% Test nội bộ (120 mẫu)
+    for label, probs, style in [
+        ("Random Forest", rf_probs_holdout, "-"),
+        ("Logistic Regression", lr_probs_holdout, "--"),
+    ]:
+        fpr, tpr, _ = roc_curve(y_test_holdout, probs)
+        axes[0].plot(fpr, tpr, linestyle=style, linewidth=2, label=f"{label} (AUC = {roc_auc_score(y_test_holdout, probs):.3f})")
+    axes[0].plot([0, 1], [0, 1], color="gray", linestyle=":", linewidth=1)
+    axes[0].set_title(f"ROC - 20% Test Nội Bộ (n = {len(y_test_holdout)})")
+    axes[0].set_xlabel("False Positive Rate")
+    axes[0].set_ylabel("True Positive Rate (Recall)")
+    axes[0].legend(loc="lower right")
+    axes[0].grid(alpha=0.25)
 
-    # --- Biểu đồ 1: So sánh đường cong ROC ---
-    plt.figure(figsize=(7, 5))
-    plt.plot(rf_fpr, rf_tpr, label=f"Random Forest (AUC = {roc_auc_score(y_test, rf_probs):.3f})", linewidth=2)
-    plt.plot(lr_fpr, lr_tpr, label=f"Logistic Regression (AUC = {roc_auc_score(y_test, lr_probs):.3f})", linewidth=2, linestyle="--")
-    plt.plot([0, 1], [0, 1], color="gray", linestyle=":", linewidth=1)
-    plt.xlabel("False Positive Rate")
-    plt.ylabel("True Positive Rate (Recall)")
-    plt.title("ROC Curve on New Jira Tasks (After 2026-10-26)")
-    plt.legend(loc="lower right")
-    plt.grid(alpha=0.25)
+    # Khung phải: ROC trên Dữ liệu thực tế mới (1.026 mẫu)
+    for label, probs, style in [
+        ("Random Forest", rf_probs_new, "-"),
+        ("Logistic Regression", lr_probs_new, "--"),
+    ]:
+        fpr, tpr, _ = roc_curve(y_new, probs)
+        axes[1].plot(fpr, tpr, linestyle=style, linewidth=2, label=f"{label} (AUC = {roc_auc_score(y_new, probs):.3f})")
+    axes[1].plot([0, 1], [0, 1], color="gray", linestyle=":", linewidth=1)
+    axes[1].set_title(f"ROC - Dữ Liệu Thực Tế Mới (n = {len(y_new)})")
+    axes[1].set_xlabel("False Positive Rate")
+    axes[1].set_ylabel("True Positive Rate (Recall)")
+    axes[1].legend(loc="lower right")
+    axes[1].grid(alpha=0.25)
+
+    fig.suptitle("So Sánh Đường Cong ROC: Test Nội Bộ (20%) vs Dữ Liệu Thực Tế Mới", fontsize=12, fontweight="bold")
     plt.tight_layout()
     plt.savefig(output_dir / "roc_comparison.png", dpi=150)
-    plt.close()
+    plt.close(fig)
 
-    # --- Biểu đồ 2: Top 10 đặc trưng quan trọng nhất của Random Forest ---
+    # Biểu đồ Top 10 đặc trưng quan trọng nhất của Random Forest (huấn luyện trên 80% Train = 480 mẫu)
     top_imp = importances.head(10).sort_values(ascending=True)
     plt.figure(figsize=(8, 5))
     plt.barh(top_imp.index, top_imp.values * 100, color="#0284c7")
     plt.xlabel("Feature Importance (%)")
-    plt.title("Top 10 Random Forest Feature Importances (Trained on 100% Old Data)")
+    plt.title("Top 10 Random Forest Feature Importances (80% Train = 480 Tasks)")
     plt.grid(axis="x", alpha=0.25)
     plt.tight_layout()
     plt.savefig(output_dir / "feature_importance.png", dpi=150)
@@ -202,16 +192,24 @@ def save_plots(
 
 
 def main() -> None:
-    """Hàm điều phối toàn bộ quy trình huấn luyện, kiểm thử ngoài thời gian và xuất báo cáo."""
+    """Chạy quy trình: 80% Train / 20% Test nội bộ -> Đánh giá tiếp trên dữ liệu thực tế mới."""
     MODELS_DIR.mkdir(parents=True, exist_ok=True)
     REPORTS_DIR.mkdir(parents=True, exist_ok=True)
 
-    # 1. Nạp 100% tập dữ liệu mẫu cũ đã tiền xử lý làm tập huấn luyện
-    train_df = pd.read_csv(OLD_PROCESSED_PATH)
-    X_train = train_df.drop(columns=["is_delayed"])
-    y_train = train_df["is_delayed"].astype(int)
+    # 1. Đọc tập mẫu cũ (600 dòng) và tách 80% Train (480) / 20% Test nội bộ (120) phân tầng theo nhãn
+    old_df = pd.read_csv(OLD_PROCESSED_PATH)
+    X = old_df.drop(columns=["is_delayed"])
+    y = old_df["is_delayed"].astype(int)
 
-    # 2. Nạp tập dữ liệu mới sau ngày 26/10/2026; nếu chưa có file CSV cục bộ thì gọi API cào trực tiếp
+    X_train, X_test_holdout, y_train, y_test_holdout = train_test_split(
+        X,
+        y,
+        test_size=TEST_SIZE,       # Tách 20% làm tập kiểm thử nội bộ (120 dòng)
+        random_state=RANDOM_STATE, # Cố định hạt giống để kết quả tách lặp lại giống nhau
+        stratify=y,                # Giữ nguyên tỷ lệ 60% đúng hạn / 40% trễ hạn ở cả Train và Test
+    )
+
+    # 2. Nạp tập dữ liệu thực tế mới sau ngày 26/10/2026
     if NEW_RAW_PATH.exists():
         new_raw_df = pd.read_csv(NEW_RAW_PATH)
     else:
@@ -224,14 +222,12 @@ def main() -> None:
     NEW_PROCESSED_PATH.parent.mkdir(parents=True, exist_ok=True)
     processed_new_df.to_csv(NEW_PROCESSED_PATH, index=False, encoding="utf-8-sig")
 
-    # 3. Khởi tạo cấu hình 2 mô hình phân loại của hệ thống DSS
+    # 3. Khởi tạo 2 mô hình phân loại của hệ thống DSS
     models = {
-        # Mô hình 1: Logistic Regression kèm chuẩn hóa StandardScaler trong Pipeline
         "logistic_regression": Pipeline([
             ("scaler", StandardScaler()),
             ("clf", LogisticRegression(max_iter=1000, random_state=RANDOM_STATE)),
         ]),
-        # Mô hình 2: Random Forest (mô hình phi tuyến lõi của DSS)
         "random_forest": RandomForestClassifier(
             n_estimators=300,
             max_depth=8,
@@ -242,39 +238,49 @@ def main() -> None:
     old_meta = (
         summarize_raw_dataset(pd.read_excel(OLD_RAW_PATH), OLD_RAW_PATH.name)
         if OLD_RAW_PATH.exists()
-        else {"num_records": int(len(train_df))}
+        else {"num_records": int(len(old_df))}
     )
     new_meta = summarize_raw_dataset(new_raw_df, NEW_RAW_PATH.name)
 
     results: dict[str, object] = {
         "train_dataset": old_meta,
+        "split_config": {
+            "train_size": int(len(X_train)),
+            "train_ratio": 0.8,
+            "internal_test_size": int(len(X_test_holdout)),
+            "internal_test_ratio": 0.2,
+            "stratified": True,
+            "random_state": RANDOM_STATE,
+        },
         "test_new_dataset": new_meta,
         "features_count": int(X_train.shape[1]),
         "models": {},
     }
 
-    # 4. Đánh giá Stratified 5-Fold CV trên tập cũ, huấn luyện 100% tập cũ và dự đoán trên tập mới
+    # 4. Đánh giá 5-Fold CV trên 80% Train (480), fit trên 80% Train, sau đó test 2 bước (20% nội bộ -> thực tế mới)
     cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=RANDOM_STATE)
-    probs_map: dict[str, object] = {}
+    probs_holdout_map: dict[str, object] = {}
+    probs_new_map: dict[str, object] = {}
+
     for name, model in models.items():
         cv_scores = cross_val_score(model, X_train, y_train, cv=cv, scoring="roc_auc")
         model.fit(X_train, y_train)
-        probs = model.predict_proba(X_new)[:, 1]
-        probs_map[name] = probs
+
+        probs_holdout = model.predict_proba(X_test_holdout)[:, 1]
+        probs_new = model.predict_proba(X_new)[:, 1]
+        probs_holdout_map[name] = probs_holdout
+        probs_new_map[name] = probs_new
 
         joblib.dump(model, MODELS_DIR / f"{name}.joblib")
 
         results["models"][name] = {
-            "cv_5fold_roc_auc_mean": round(float(cv_scores.mean()), 4),
-            "cv_5fold_roc_auc_std": round(float(cv_scores.std()), 4),
-            "new_data_roc_auc": round(float(roc_auc_score(y_new, probs)), 4),
-            "new_data_pr_auc": round(float(average_precision_score(y_new, probs)), 4),
-            "mean_predicted_prob": round(float(probs.mean()), 4),
-            "threshold_0_50": evaluate_at_threshold(y_new, probs, DEFAULT_THRESHOLD),
-            "threshold_0_35": evaluate_at_threshold(y_new, probs, DSS_THRESHOLD),
+            "cv_5fold_train80_roc_auc_mean": round(float(cv_scores.mean()), 4),
+            "cv_5fold_train80_roc_auc_std": round(float(cv_scores.std()), 4),
+            "internal_test_20pct": evaluate_split(y_test_holdout, probs_holdout),
+            "new_real_data": evaluate_split(y_new, probs_new),
         }
 
-    # 5. Trích xuất độ quan trọng đặc trưng (Mean Decrease in Impurity - MDI) từ Random Forest
+    # 5. Độ quan trọng đặc trưng (MDI) từ Random Forest
     rf_model: RandomForestClassifier = models["random_forest"]
     importances = pd.Series(rf_model.feature_importances_, index=X_train.columns).sort_values(ascending=False)
     imp_df = importances.reset_index()
@@ -282,62 +288,57 @@ def main() -> None:
     imp_df["importance_pct"] = (imp_df["importance"] * 100).round(2)
     imp_df.to_csv(REPORTS_DIR / "feature_importance.csv", index=False, encoding="utf-8-sig")
 
-    # 6. Xuất bảng dự đoán chi tiết cho từng task mới
+    # 6. Lưu file dự đoán chi tiết cho từng task trên tập thực tế mới
     pred_df = new_raw_df[
         ["task_key", "title", "issue_type", "priority", "assignee", "created_at", "duration_days", "is_delayed"]
     ].copy()
     pred_df = pred_df.rename(columns={"is_delayed": "actual_is_delayed"})
-    pred_df["lr_prob"] = probs_map["logistic_regression"].round(4)
-    pred_df["lr_pred_0_50"] = (probs_map["logistic_regression"] >= DEFAULT_THRESHOLD).astype(int)
-    pred_df["lr_pred_0_35"] = (probs_map["logistic_regression"] >= DSS_THRESHOLD).astype(int)
-    pred_df["rf_prob"] = probs_map["random_forest"].round(4)
-    pred_df["rf_pred_0_50"] = (probs_map["random_forest"] >= DEFAULT_THRESHOLD).astype(int)
-    pred_df["rf_pred_0_35"] = (probs_map["random_forest"] >= DSS_THRESHOLD).astype(int)
+    pred_df["lr_prob"] = probs_new_map["logistic_regression"].round(4)
+    pred_df["lr_pred_0_50"] = (probs_new_map["logistic_regression"] >= DEFAULT_THRESHOLD).astype(int)
+    pred_df["lr_pred_0_35"] = (probs_new_map["logistic_regression"] >= DSS_THRESHOLD).astype(int)
+    pred_df["rf_prob"] = probs_new_map["random_forest"].round(4)
+    pred_df["rf_pred_0_50"] = (probs_new_map["random_forest"] >= DEFAULT_THRESHOLD).astype(int)
+    pred_df["rf_pred_0_35"] = (probs_new_map["random_forest"] >= DSS_THRESHOLD).astype(int)
     pred_df.to_csv(REPORTS_DIR / "new_data_predictions.csv", index=False, encoding="utf-8-sig")
 
-    # 7. Vẽ biểu đồ ROC và Top 10 Feature Importance lưu vào `reports/`
+    # 7. Vẽ biểu đồ ROC (2 khung) và Top 10 Feature Importance
     save_plots(
-        y_test=y_new,
-        lr_probs=probs_map["logistic_regression"],
-        rf_probs=probs_map["random_forest"],
+        y_test_holdout=y_test_holdout,
+        lr_probs_holdout=probs_holdout_map["logistic_regression"],
+        rf_probs_holdout=probs_holdout_map["random_forest"],
+        y_new=y_new,
+        lr_probs_new=probs_new_map["logistic_regression"],
+        rf_probs_new=probs_new_map["random_forest"],
         importances=importances,
         output_dir=REPORTS_DIR,
     )
 
-    # 8. Ghi file báo cáo JSON
+    # 8. Lưu báo cáo JSON
     with open(REPORTS_DIR / "evaluation_metrics.json", "w", encoding="utf-8") as f:
         json.dump(results, f, ensure_ascii=False, indent=2)
 
     # 9. In tóm tắt kết quả ra màn hình console
-    print("=== TẬP HUẤN LUYỆN (100% DỮ LIỆU MẪU CŨ) ===")
-    print(f"Số dòng: {len(X_train)} | Số đặc trưng: {X_train.shape[1]} | Tỷ lệ nhãn: {old_meta.get('label_ratio')}")
-    if "created_at_min" in old_meta:
-        print(f"Thời gian created_at: {old_meta['created_at_min']} -> {old_meta['created_at_max']}")
+    print("=== CHIA TẬP MẪU CŨ (600 DÒNG, TỶ LỆ 60/40) ===")
+    print(f"Train (80%): {len(X_train)} dòng | Test nội bộ (20%): {len(X_test_holdout)} dòng | Đặc trưng: {X_train.shape[1]}")
 
-    print("\n=== TẬP KIỂM THỬ THỰC TẾ (DỮ LIỆU MỚI SAU 26/10/2026) ===")
-    print(f"Nguồn: {new_meta['source_file']} | Số dòng: {new_meta['num_records']} | Tỷ lệ nhãn: {new_meta['label_ratio']}")
-    print(f"Thời gian created_at: {new_meta['created_at_min']} -> {new_meta['created_at_max']}")
-
-    print("\n=== KẾT QUẢ DỰ ĐOÁN TRÊN DỮ LIỆU MỚI ===")
+    print("\n=== BƯỚC 1: KẾT QUẢ TRÊN 20% TEST NỘI BỘ (120 TASK) ===")
     for name, metrics in results["models"].items():
-        t50 = metrics["threshold_0_50"]
-        t35 = metrics["threshold_0_35"]
-        print(
-            f"- {name}: CV_5Fold={metrics['cv_5fold_roc_auc_mean']:.4f}±{metrics['cv_5fold_roc_auc_std']:.4f} | "
-            f"New ROC-AUC={metrics['new_data_roc_auc']:.4f} | PR-AUC={metrics['new_data_pr_auc']:.4f}"
-        )
-        print(
-            f"  + Ngưỡng 0.50: Acc={t50['accuracy']:.4f}, Prec={t50['precision']:.4f}, "
-            f"Recall={t50['recall']:.4f}, F1={t50['f1']:.4f}, CM={t50['confusion_matrix']}"
-        )
-        print(
-            f"  + Ngưỡng 0.35: Acc={t35['accuracy']:.4f}, Prec={t35['precision']:.4f}, "
-            f"Recall={t35['recall']:.4f}, F1={t35['f1']:.4f}, CM={t35['confusion_matrix']}"
-        )
+        m = metrics["internal_test_20pct"]
+        t50, t35 = m["threshold_0_50"], m["threshold_0_35"]
+        print(f"- {name}: CV_80%={metrics['cv_5fold_train80_roc_auc_mean']:.4f}±{metrics['cv_5fold_train80_roc_auc_std']:.4f} | Test20% ROC-AUC={m['roc_auc']:.4f} | PR-AUC={m['pr_auc']:.4f}")
+        print(f"  + Ngưỡng 0.50: Acc={t50['accuracy']:.4f}, Prec={t50['precision']:.4f}, Recall={t50['recall']:.4f}, F1={t50['f1']:.4f}, CM={t50['confusion_matrix']}")
+        print(f"  + Ngưỡng 0.35: Acc={t35['accuracy']:.4f}, Prec={t35['precision']:.4f}, Recall={t35['recall']:.4f}, F1={t35['f1']:.4f}, CM={t35['confusion_matrix']}")
 
-    print("\n=== TOP 8 ĐẶC TRƯNG QUAN TRỌNG (RANDOM FOREST MDI) ===")
+    print(f"\n=== BƯỚC 2: KẾT QUẢ TRÊN DỮ LIỆU THỰC TẾ MỚI ({new_meta['num_records']} TASK SAU 26/10/2026) ===")
+    for name, metrics in results["models"].items():
+        m = metrics["new_real_data"]
+        t50, t35 = m["threshold_0_50"], m["threshold_0_35"]
+        print(f"- {name}: New ROC-AUC={m['roc_auc']:.4f} | PR-AUC={m['pr_auc']:.4f}")
+        print(f"  + Ngưỡng 0.50: Acc={t50['accuracy']:.4f}, Prec={t50['precision']:.4f}, Recall={t50['recall']:.4f}, F1={t50['f1']:.4f}, CM={t50['confusion_matrix']}")
+        print(f"  + Ngưỡng 0.35: Acc={t35['accuracy']:.4f}, Prec={t35['precision']:.4f}, Recall={t35['recall']:.4f}, F1={t35['f1']:.4f}, CM={t35['confusion_matrix']}")
+
+    print("\n=== TOP 8 ĐẶC TRƯNG QUAN TRỌNG (RANDOM FOREST MDI - TRAIN 80%) ===")
     print(imp_df.head(8).to_string(index=False))
-    print(f"\nĐã lưu file dự đoán chi tiết: {REPORTS_DIR / 'new_data_predictions.csv'}")
 
 
 if __name__ == "__main__":
