@@ -1,0 +1,943 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DSS Dự Báo Trễ Hạn Sprint & Điều Phối Nguồn Lực</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --soft-blue: #f0f9ff;
+      --pill-blue: #eff6ff;
+      --border: #e2e8f0;
+      --blue-border: #bfdbfe;
+      --primary: #0284c7;
+      --primary-dark: #0369a1;
+      --text: #0f172a;
+      --muted: #475569;
+      --danger: #dc2626;
+      --danger-bg: #fef2f2;
+      --warn: #d97706;
+      --warn-bg: #fffbeb;
+      --ok: #059669;
+      --ok-bg: #ecfdf5;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+    }
+    .topbar {
+      background: #ffffff;
+      border-bottom: 1px solid var(--border);
+      padding: 14px 28px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+    .brand-eyebrow {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      color: var(--primary);
+      text-transform: uppercase;
+    }
+    .brand-title {
+      font-size: 20px;
+      font-weight: 700;
+      margin: 2px 0 0;
+    }
+    .badge {
+      background: var(--pill-blue);
+      border: 1px solid var(--blue-border);
+      color: var(--primary-dark);
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .nav-tabs {
+      display: flex;
+      gap: 8px;
+      padding: 14px 28px 0;
+      max-width: 1360px;
+      margin: 0 auto;
+    }
+    .tab-btn {
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--muted);
+      padding: 9px 16px;
+      border-radius: 10px;
+      font-weight: 600;
+      font-size: 13px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .tab-btn.active {
+      background: var(--primary);
+      color: #fff;
+      border-color: var(--primary);
+    }
+    .container {
+      max-width: 1360px;
+      margin: 0 auto;
+      padding: 16px 28px 40px;
+    }
+    .panel { display: none; }
+    .panel.active { display: block; }
+    .control-bar {
+      background: var(--card);
+      border: 1px solid var(--blue-border);
+      border-radius: 14px;
+      padding: 16px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 18px;
+      margin-bottom: 16px;
+    }
+    .control-group {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .control-label {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--primary-dark);
+      text-transform: uppercase;
+    }
+    select, input[type="text"], input[type="number"] {
+      padding: 7px 11px;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      font-size: 13px;
+      background: #fff;
+      color: var(--text);
+    }
+    input[type="range"] {
+      width: 210px;
+      accent-color: var(--primary);
+      cursor: pointer;
+    }
+    .preset-btn {
+      border: 1px solid var(--blue-border);
+      background: var(--soft-blue);
+      color: var(--primary-dark);
+      padding: 6px 10px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .preset-btn:hover { background: #e0f2fe; }
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .kpi-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 16px;
+    }
+    .kpi-card.highlight {
+      background: var(--soft-blue);
+      border-color: var(--blue-border);
+    }
+    .kpi-label {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--muted);
+      text-transform: uppercase;
+    }
+    .kpi-val {
+      font-size: 24px;
+      font-weight: 700;
+      margin-top: 4px;
+      color: var(--text);
+    }
+    .kpi-card.highlight .kpi-val { color: var(--primary-dark); }
+    .kpi-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1.25fr 1fr;
+      gap: 16px;
+      margin-bottom: 16px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px 20px;
+    }
+    .card-title {
+      font-size: 15px;
+      font-weight: 700;
+      margin: 0 0 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .tier-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+    }
+    .tier-box {
+      border-radius: 12px;
+      padding: 14px;
+      border: 1px solid var(--border);
+      cursor: pointer;
+      transition: transform 0.12s ease, box-shadow 0.12s ease;
+    }
+    .tier-box:hover { transform: translateY(-1px); box-shadow: 0 4px 12px rgba(15,23,42,0.06); }
+    .tier-box.l1 { background: var(--danger-bg); border-color: #fecaca; }
+    .tier-box.l2 { background: var(--warn-bg); border-color: #fde68a; }
+    .tier-box.l3 { background: var(--ok-bg); border-color: #a7f3d0; }
+    .tier-tag { font-size: 11px; font-weight: 700; text-transform: uppercase; }
+    .l1 .tier-tag { color: var(--danger); }
+    .l2 .tier-tag { color: var(--warn); }
+    .l3 .tier-tag { color: var(--ok); }
+    .tier-count { font-size: 26px; font-weight: 700; margin: 4px 0; }
+    .tier-desc { font-size: 12px; color: var(--muted); }
+    .cm-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .cm-cell {
+      border-radius: 10px;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      background: #f8fafc;
+    }
+    .cm-cell strong { font-size: 19px; display: block; }
+    .cm-cell span { font-size: 11px; color: var(--muted); }
+    .filters-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 12px;
+      align-items: center;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+    th, td {
+      padding: 9px 10px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+    }
+    th {
+      font-size: 11px;
+      text-transform: uppercase;
+      color: var(--muted);
+      background: #f8fafc;
+    }
+    tr.clickable-row:hover {
+      background: var(--soft-blue);
+      cursor: pointer;
+    }
+    .pill {
+      display: inline-block;
+      padding: 3px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+    }
+    .pill.l1 { background: #fee2e2; color: #b91c1c; }
+    .pill.l2 { background: #fef3c7; color: #b45309; }
+    .pill.l3 { background: #d1fae5; color: #047857; }
+    .pill.delayed { background: #fee2e2; color: #991b1b; }
+    .pill.ontime { background: #e2e8f0; color: #334155; }
+    .sim-grid {
+      display: grid;
+      grid-template-columns: 1.1fr 1fr;
+      gap: 18px;
+    }
+    .form-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+    .form-field { display: flex; flex-direction: column; gap: 4px; }
+    .form-field.full { grid-column: 1 / -1; }
+    .form-field label { font-size: 12px; font-weight: 600; color: var(--muted); }
+    .btn-primary {
+      background: var(--primary);
+      color: #fff;
+      border: none;
+      padding: 10px 16px;
+      border-radius: 10px;
+      font-weight: 700;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    .btn-primary:hover { background: var(--primary-dark); }
+    .prob-bar-wrap {
+      background: #e2e8f0;
+      border-radius: 999px;
+      height: 14px;
+      overflow: hidden;
+      margin: 6px 0 10px;
+    }
+    .prob-bar-fill {
+      height: 100%;
+      background: var(--primary);
+      transition: width 0.25s ease;
+    }
+    .pager {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 12px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .bar-row {
+      display: grid;
+      grid-template-columns: 155px 1fr 56px;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 8px;
+      font-size: 13px;
+    }
+    .bar-track { background: #e0f2fe; border-radius: 999px; height: 10px; overflow: hidden; }
+    .bar-fill { background: var(--primary); height: 100%; border-radius: 999px; }
+    @media (max-width: 980px) {
+      .kpi-grid { grid-template-columns: repeat(2, 1fr); }
+      .grid-2, .sim-grid, .tier-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div>
+      <div class="brand-eyebrow">Khoa học Dữ liệu • Decision Support System (DSS)</div>
+      <h1 class="brand-title">Dashboard Dự Báo Nguy Cơ Trễ Hạn Sprint &amp; Điều Phối Nguồn Lực</h1>
+    </div>
+    <div class="badge" id="datasetBadge">Đang tải dữ liệu...</div>
+  </header>
+
+  <nav class="nav-tabs">
+    <button class="tab-btn active" onclick="switchTab('sprint', this)">1. Điều Phối Tiến Độ Sprint</button>
+    <button class="tab-btn" onclick="switchTab('simulator', this)">2. Mô Phỏng What-If (Live AI)</button>
+    <button class="tab-btn" onclick="switchTab('analytics', this)">3. EDA, Ngoại Lai &amp; Đối Chứng 6 Mô Hình</button>
+  </nav>
+
+  <main class="container">
+    <!-- TAB 1: SPRINT OPERATIONS -->
+    <section id="tab-sprint" class="panel active">
+      <div class="control-bar">
+        <div class="control-group">
+          <span class="control-label">Mô hình dự báo:</span>
+          <select id="modelSelect" onchange="recomputeDashboard()">
+            <option value="rf">Random Forest (Lõi DSS • Recall cao)</option>
+            <option value="lr">Logistic Regression (Baseline • AUC 0.869)</option>
+          </select>
+        </div>
+        <div class="control-group">
+          <span class="control-label">Ngưỡng cảnh báo: <strong id="thresholdVal">0.35</strong></span>
+          <input type="range" id="thresholdSlider" min="0.15" max="0.75" step="0.01" value="0.35" oninput="onThresholdChange(this.value)" />
+          <button class="preset-btn" onclick="setThreshold(0.35)">0.35 (DSS Khuyến nghị)</button>
+          <button class="preset-btn" onclick="setThreshold(0.50)">0.50 (Mặc định)</button>
+        </div>
+      </div>
+
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-label">Tổng Task Mới</div>
+          <div class="kpi-val" id="kpiTotal">-</div>
+          <div class="kpi-sub" id="kpiActualDelayed">Thực tế trễ: -</div>
+        </div>
+        <div class="kpi-card highlight">
+          <div class="kpi-label">Cảnh Báo Nguy Cơ Trễ</div>
+          <div class="kpi-val" id="kpiFlagged">-</div>
+          <div class="kpi-sub" id="kpiFlaggedPct">- tổng số task</div>
+        </div>
+        <div class="kpi-card highlight">
+          <div class="kpi-label">Recall (Bắt Đúng Trễ)</div>
+          <div class="kpi-val" id="kpiRecall">-</div>
+          <div class="kpi-sub" id="kpiCaughtSub">Bắt được -/- ca trễ</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Accuracy / Precision</div>
+          <div class="kpi-val" id="kpiAcc">-</div>
+          <div class="kpi-sub" id="kpiPrec">Precision: -</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Bỏ Sót Rủi Ro (FN)</div>
+          <div class="kpi-val" id="kpiFN" style="color:#dc2626">-</div>
+          <div class="kpi-sub">Mục tiêu DSS: giảm tối đa FN</div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-title">
+            <span>Ma Trận Hành Động Can Thiệp (Bấm vào thẻ để lọc bảng)</span>
+            <button class="preset-btn" onclick="filterByTier('all')">Hiện tất cả</button>
+          </div>
+          <div class="tier-grid">
+            <div class="tier-box l1" onclick="filterByTier('level1')">
+              <div class="tier-tag">Cấp độ 1 • Khẩn cấp</div>
+              <div class="tier-count" id="tier1Count">-</div>
+              <div class="tier-desc">Xác suất trễ ≥ ngưỡng + Task lớn/phức tạp → Ghép đôi Senior hoặc san sẻ việc ngay.</div>
+            </div>
+            <div class="tier-box l2" onclick="filterByTier('level2')">
+              <div class="tier-tag">Cấp độ 2 • Cân nhắc</div>
+              <div class="tier-count" id="tier2Count">-</div>
+              <div class="tier-desc">Xác suất trễ ≥ ngưỡng + Task phụ → Cắt giảm phạm vi / dời Sprint kế tiếp.</div>
+            </div>
+            <div class="tier-box l3" onclick="filterByTier('level3')">
+              <div class="tier-tag">Cấp độ 3 • An toàn</div>
+              <div class="tier-count" id="tier3Count">-</div>
+              <div class="tier-desc">Xác suất trễ &lt; ngưỡng → Duy trì phân công ban đầu, theo dõi tự động.</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title"><span>Ma Trận Nhầm Lẫn &amp; Đánh Đổi Ngưỡng</span></div>
+          <div class="cm-grid">
+            <div class="cm-cell"><strong id="cmTP">-</strong><span>TP • Bắt đúng task trễ</span></div>
+            <div class="cm-cell"><strong id="cmFP">-</strong><span>FP • Cảnh báo nhầm (hỏi 2 phút Standup)</span></div>
+            <div class="cm-cell"><strong id="cmFN" style="color:#dc2626">-</strong><span>FN • Bỏ sót rủi ro trễ</span></div>
+            <div class="cm-cell"><strong id="cmTN">-</strong><span>TN • Dự báo đúng hạn chính xác</span></div>
+          </div>
+          <svg id="tradeoffSvg" viewBox="0 0 420 95" style="width:100%;height:95px;display:block;"></svg>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <span>Danh Sách Task Kiểm Thử (26/10/2026 – 04/12/2026)</span>
+          <span style="font-size:12px;color:var(--muted);font-weight:400;">Mẹo: Bấm vào 1 dòng bất kỳ để mở trong Bộ Mô Phỏng What-If</span>
+        </div>
+        <div class="filters-row">
+          <input type="text" id="searchInput" placeholder="Tìm mã SPARK-... hoặc tiêu đề..." oninput="applyFilters()" style="min-width:250px;" />
+          <select id="typeFilter" onchange="applyFilters()"><option value="all">Tất cả loại việc</option></select>
+          <select id="prioFilter" onchange="applyFilters()"><option value="all">Tất cả độ ưu tiên</option></select>
+          <select id="tierFilter" onchange="applyFilters()">
+            <option value="all">Tất cả cấp độ rủi ro</option>
+            <option value="level1">Cấp độ 1 • Khẩn cấp</option>
+            <option value="level2">Cấp độ 2 • Cân nhắc</option>
+            <option value="level3">Cấp độ 3 • An toàn</option>
+          </select>
+          <select id="actualFilter" onchange="applyFilters()">
+            <option value="all">Tất cả kết quả thực tế</option>
+            <option value="1">Thực tế Trễ hạn (&gt;5 ngày)</option>
+            <option value="0">Thực tế Đúng hạn (≤5 ngày)</option>
+          </select>
+        </div>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead>
+              <tr>
+                <th>Mã Task</th>
+                <th>Tiêu Đề</th>
+                <th>Loại / Ưu Tiên</th>
+                <th>Phụ Trách (Workload)</th>
+                <th>Xác Suất Trễ</th>
+                <th>Khuyến Nghị DSS</th>
+                <th>Thực Tế</th>
+              </tr>
+            </thead>
+            <tbody id="tasksTbody"></tbody>
+          </table>
+        </div>
+        <div class="pager">
+          <span id="pagerInfo">-</span>
+          <div style="display:flex;gap:8px;">
+            <button class="preset-btn" onclick="changePage(-1)">← Trang trước</button>
+            <button class="preset-btn" onclick="changePage(1)">Trang sau →</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: WHAT-IF SIMULATOR -->
+    <section id="tab-simulator" class="panel">
+      <div class="sim-grid">
+        <div class="card">
+          <div class="card-title"><span>Nhập / Chỉnh Sửa Thông Số Task Để Mô Phỏng Trực Tiếp</span></div>
+          <div class="form-grid">
+            <div class="form-field full">
+              <label>Tiêu đề task (tự động trích xuất `title_len` &amp; 10 cờ từ khóa `kw_*`)</label>
+              <input type="text" id="simTitle" value="Fix memory leak and error handling in SQL streaming join" oninput="runSimulation()" />
+            </div>
+            <div class="form-field">
+              <label>Loại task (`issue_type`)</label>
+              <select id="simType" onchange="runSimulation()">
+                <option value="Bug">Bug</option>
+                <option value="Improvement">Improvement</option>
+                <option value="New Feature">New Feature</option>
+                <option value="Task">Task</option>
+              </select>
+            </div>
+            <div class="form-field">
+              <label>Độ ưu tiên (`priority`)</label>
+              <select id="simPriority" onchange="runSimulation()">
+                <option value="Blocker">Blocker (5)</option>
+                <option value="Critical">Critical (4)</option>
+                <option value="Major" selected>Major (3)</option>
+                <option value="Minor">Minor (2)</option>
+                <option value="Trivial">Trivial (1)</option>
+              </select>
+            </div>
+            <div class="form-field">
+              <label>Tải trọng nhân sự (`assignee_workload`: <strong id="simWlLabel">28</strong> task)</label>
+              <input type="range" id="simWorkload" min="1" max="60" value="28" oninput="document.getElementById('simWlLabel').textContent=this.value; runSimulation()" style="width:100%;" />
+            </div>
+            <div class="form-field">
+              <label>Độ dài mô tả (`body_len`: <strong id="simBodyLabel">1200</strong> ký tự)</label>
+              <input type="range" id="simBodyLen" min="0" max="5000" step="50" value="1200" oninput="document.getElementById('simBodyLabel').textContent=this.value; runSimulation()" style="width:100%;" />
+            </div>
+            <div class="form-field">
+              <label>Số module liên quan (`num_components`)</label>
+              <input type="number" id="simComponents" min="1" max="10" value="2" onchange="runSimulation()" />
+            </div>
+            <div class="form-field">
+              <label>Số bình luận (`num_comments`)</label>
+              <input type="number" id="simComments" min="0" max="20" value="2" onchange="runSimulation()" />
+            </div>
+            <div class="form-field">
+              <label>Giờ tạo task (`0–23`)</label>
+              <input type="number" id="simHour" min="0" max="23" value="14" onchange="runSimulation()" />
+            </div>
+            <div class="form-field">
+              <label>Thứ trong tuần</label>
+              <select id="simDow" onchange="runSimulation()">
+                <option value="0">Thứ Hai</option>
+                <option value="1">Thứ Ba</option>
+                <option value="2" selected>Thứ Tư</option>
+                <option value="3">Thứ Năm</option>
+                <option value="4">Thứ Sáu</option>
+                <option value="5">Thứ Bảy (Cuối tuần)</option>
+                <option value="6">Chủ Nhật (Cuối tuần)</option>
+              </select>
+            </div>
+          </div>
+          <div style="margin-top:14px;display:flex;gap:10px;flex-wrap:wrap;">
+            <button class="btn-primary" onclick="runSimulation()">Chạy Dự Báo AI</button>
+            <button class="preset-btn" onclick="loadSampleDelayedTask()">Nạp 1 ca trễ thực tế</button>
+            <button class="preset-btn" onclick="applyReallocationToForm()">Áp dụng giảm tải nhân sự (-50%)</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title"><span>Kết Quả Dự Báo Thời Gian Thực (Live `.joblib` Inference)</span></div>
+          <div>
+            <div style="display:flex;justify-content:space-between;font-size:13px;font-weight:700;">
+              <span>Random Forest (Mô hình lõi DSS)</span>
+              <span id="simRfProbText">-</span>
+            </div>
+            <div class="prob-bar-wrap"><div class="prob-bar-fill" id="simRfBar" style="width:0%"></div></div>
+
+            <div style="display:flex;justify-content:space-between;font-size:13px;font-weight:700;">
+              <span>Logistic Regression (Mô hình cơ sở)</span>
+              <span id="simLrProbText">-</span>
+            </div>
+            <div class="prob-bar-wrap"><div class="prob-bar-fill" id="simLrBar" style="width:0%;background:#0369a1;"></div></div>
+          </div>
+
+          <div id="simRecBox" class="tier-box l1" style="margin-top:12px;cursor:default;">
+            <div class="tier-tag" id="simTierLabel">-</div>
+            <div style="font-size:14px;font-weight:700;margin:4px 0;" id="simDecisionText">-</div>
+            <div class="tier-desc" id="simActionText">-</div>
+          </div>
+
+          <div class="card" style="margin-top:14px;background:var(--soft-blue);border-color:var(--blue-border);">
+            <div style="font-size:12px;font-weight:700;color:var(--primary-dark);text-transform:uppercase;">Kịch Bản Đề Xuất: Tái Phân Bổ Nguồn Lực</div>
+            <div id="simReallocText" style="font-size:13px;margin-top:6px;">-</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: EDA & MODEL BENCHMARK -->
+    <section id="tab-analytics" class="panel">
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-title"><span>Đối Chứng 6 Thuật Toán (5-Fold CV &amp; 1.026 Task Mới)</span></div>
+          <div style="overflow-x:auto;">
+            <table>
+              <thead>
+                <tr>
+                  <th>Thuật Toán</th>
+                  <th>CV 5-Fold AUC</th>
+                  <th>New AUC</th>
+                  <th>New PR-AUC</th>
+                  <th>Recall@0.35</th>
+                </tr>
+              </thead>
+              <tbody id="benchmarkTbody"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-title"><span>Top 8 Đặc Trưng Quan Trọng (Random Forest MDI)</span></div>
+          <div id="mdiBars"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><span>Thống Kê Mô Tả &amp; Phát Hiện Ngoại Lai (`1.5 × IQR` và `|Z| &gt; 3`)</span></div>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead>
+              <tr>
+                <th>Tập Dữ Liệu</th>
+                <th>Đặc Trưng</th>
+                <th>Mean</th>
+                <th>Median</th>
+                <th>IQR</th>
+                <th>Skewness</th>
+                <th>Max</th>
+                <th>Outlier (1.5×IQR)</th>
+                <th>Outlier (|Z|&gt;3)</th>
+              </tr>
+            </thead>
+            <tbody id="edaTbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    let DATA = null;
+    let FILTERED_TASKS = [];
+    let CURRENT_PAGE = 1;
+    const PAGE_SIZE = 15;
+    let LAST_REALLOC_WL = 5;
+
+    function switchTab(name, btn) {
+      document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      document.getElementById('tab-' + name).classList.add('active');
+      btn.classList.add('active');
+    }
+
+    function getTier(task, prob, threshold) {
+      if (prob < threshold) return 'level3';
+      const isMajor = ['Blocker', 'Critical', 'Major'].includes(task.priority) || (task.num_components >= 2) || (task.body_len >= 800);
+      return isMajor ? 'level1' : 'level2';
+    }
+
+    function tierPill(tier) {
+      if (tier === 'level1') return '<span class="pill l1">Cấp 1 • Khẩn cấp</span>';
+      if (tier === 'level2') return '<span class="pill l2">Cấp 2 • Cân nhắc</span>';
+      return '<span class="pill l3">Cấp 3 • An toàn</span>';
+    }
+
+    function setThreshold(val) {
+      document.getElementById('thresholdSlider').value = val;
+      onThresholdChange(val);
+    }
+
+    function onThresholdChange(val) {
+      document.getElementById('thresholdVal').textContent = parseFloat(val).toFixed(2);
+      recomputeDashboard();
+      runSimulation();
+    }
+
+    function filterByTier(tier) {
+      document.getElementById('tierFilter').value = tier;
+      applyFilters();
+    }
+
+    function recomputeDashboard() {
+      if (!DATA) return;
+      const model = document.getElementById('modelSelect').value;
+      const th = parseFloat(document.getElementById('thresholdSlider').value);
+
+      let tp = 0, fp = 0, fn = 0, tn = 0;
+      let l1 = 0, l2 = 0, l3 = 0;
+
+      DATA.tasks.forEach(t => {
+        const prob = model === 'rf' ? t.rf_prob : t.lr_prob;
+        const pred = prob >= th ? 1 : 0;
+        const actual = t.actual_is_delayed;
+        if (pred === 1 && actual === 1) tp++;
+        else if (pred === 1 && actual === 0) fp++;
+        else if (pred === 0 && actual === 1) fn++;
+        else tn++;
+
+        const tier = getTier(t, prob, th);
+        t._prob = prob;
+        t._tier = tier;
+        if (tier === 'level1') l1++;
+        else if (tier === 'level2') l2++;
+        else l3++;
+      });
+
+      const total = DATA.tasks.length;
+      const flagged = tp + fp;
+      const actualPos = tp + fn;
+      const recall = actualPos ? (tp / actualPos * 100) : 0;
+      const prec = flagged ? (tp / flagged * 100) : 0;
+      const acc = total ? ((tp + tn) / total * 100) : 0;
+
+      document.getElementById('kpiTotal').textContent = total.toLocaleString();
+      document.getElementById('kpiActualDelayed').textContent = `Thực tế trễ: ${actualPos} (${(actualPos/total*100).toFixed(1)}%)`;
+      document.getElementById('kpiFlagged').textContent = flagged;
+      document.getElementById('kpiFlaggedPct').textContent = `${(flagged/total*100).toFixed(1)}% tổng số task`;
+      document.getElementById('kpiRecall').textContent = `${recall.toFixed(1)}%`;
+      document.getElementById('kpiCaughtSub').textContent = `Bắt được ${tp}/${actualPos} ca trễ`;
+      document.getElementById('kpiAcc').textContent = `${acc.toFixed(1)}%`;
+      document.getElementById('kpiPrec').textContent = `Precision: ${prec.toFixed(1)}%`;
+      document.getElementById('kpiFN').textContent = fn;
+
+      document.getElementById('tier1Count').textContent = l1;
+      document.getElementById('tier2Count').textContent = l2;
+      document.getElementById('tier3Count').textContent = l3;
+
+      document.getElementById('cmTP').textContent = tp;
+      document.getElementById('cmFP').textContent = fp;
+      document.getElementById('cmFN').textContent = fn;
+      document.getElementById('cmTN').textContent = tn;
+
+      drawTradeoffChart(model, th);
+      applyFilters();
+    }
+
+    function drawTradeoffChart(model, currentTh) {
+      const svg = document.getElementById('tradeoffSvg');
+      const W = 420, H = 95, padL = 28, padR = 12, padT = 10, padB = 18;
+      const ptsRec = [], ptsPrec = [];
+      for (let i = 0; i <= 24; i++) {
+        const th = 0.15 + i * 0.025;
+        let tp = 0, fp = 0, fn = 0;
+        DATA.tasks.forEach(t => {
+          const p = model === 'rf' ? t.rf_prob : t.lr_prob;
+          if (p >= th) { if (t.actual_is_delayed) tp++; else fp++; }
+          else if (t.actual_is_delayed) fn++;
+        });
+        const rec = (tp + fn) ? tp / (tp + fn) : 0;
+        const pre = (tp + fp) ? tp / (tp + fp) : 0;
+        const x = padL + ((th - 0.15) / 0.60) * (W - padL - padR);
+        ptsRec.push(`${x.toFixed(1)},${(padT + (1 - rec) * (H - padT - padB)).toFixed(1)}`);
+        ptsPrec.push(`${x.toFixed(1)},${(padT + (1 - pre) * (H - padT - padB)).toFixed(1)}`);
+      }
+      const curX = padL + ((currentTh - 0.15) / 0.60) * (W - padL - padR);
+      svg.innerHTML = `
+        <line x1="${padL}" y1="${H-padB}" x2="${W-padR}" y2="${H-padB}" stroke="#cbd5e1" />
+        <polyline fill="none" stroke="#0284c7" stroke-width="2.2" points="${ptsRec.join(' ')}" />
+        <polyline fill="none" stroke="#f59e0b" stroke-width="1.8" stroke-dasharray="4 3" points="${ptsPrec.join(' ')}" />
+        <line x1="${curX.toFixed(1)}" y1="${padT}" x2="${curX.toFixed(1)}" y2="${H-padB}" stroke="#dc2626" stroke-width="1.5" />
+        <text x="${padL}" y="${H-4}" font-size="9" fill="#64748b">0.15</text>
+        <text x="${W-padR-18}" y="${H-4}" font-size="9" fill="#64748b">0.75</text>
+        <text x="165" y="13" font-size="9" fill="#0284c7" font-weight="700">── Recall</text>
+        <text x="225" y="13" font-size="9" fill="#d97706" font-weight="700">--- Precision</text>
+        <text x="295" y="13" font-size="9" fill="#dc2626" font-weight="700">| Ngưỡng: ${currentTh.toFixed(2)}</text>
+      `;
+    }
+
+    function applyFilters() {
+      const q = document.getElementById('searchInput').value.trim().toLowerCase();
+      const tf = document.getElementById('typeFilter').value;
+      const pf = document.getElementById('prioFilter').value;
+      const rf = document.getElementById('tierFilter').value;
+      const af = document.getElementById('actualFilter').value;
+
+      FILTERED_TASKS = DATA.tasks.filter(t => {
+        if (q && !t.task_key.toLowerCase().includes(q) && !t.title.toLowerCase().includes(q) && !t.assignee.toLowerCase().includes(q)) return false;
+        if (tf !== 'all' && t.issue_type !== tf) return false;
+        if (pf !== 'all' && t.priority !== pf) return false;
+        if (rf !== 'all' && t._tier !== rf) return false;
+        if (af !== 'all' && String(t.actual_is_delayed) !== af) return false;
+        return true;
+      }).sort((a, b) => b._prob - a._prob);
+
+      CURRENT_PAGE = 1;
+      renderTable();
+    }
+
+    function renderTable() {
+      const tbody = document.getElementById('tasksTbody');
+      const totalPages = Math.max(1, Math.ceil(FILTERED_TASKS.length / PAGE_SIZE));
+      if (CURRENT_PAGE > totalPages) CURRENT_PAGE = totalPages;
+      const start = (CURRENT_PAGE - 1) * PAGE_SIZE;
+      const slice = FILTERED_TASKS.slice(start, start + PAGE_SIZE);
+
+      tbody.innerHTML = slice.map(t => `
+        <tr class="clickable-row" onclick='loadTaskToSimulator(${JSON.stringify(t.task_key)})'>
+          <td><strong>${t.task_key}</strong></td>
+          <td>${escapeHtml(t.title).slice(0, 78)}${t.title.length > 78 ? '…' : ''}</td>
+          <td>${t.issue_type} · <strong>${t.priority}</strong></td>
+          <td>${escapeHtml(t.assignee)} (${t.assignee_workload || 1})</td>
+          <td><strong>${(t._prob * 100).toFixed(1)}%</strong></td>
+          <td>${tierPill(t._tier)}</td>
+          <td>${t.actual_is_delayed ? `<span class="pill delayed">Trễ (${t.duration_days}d)</span>` : `<span class="pill ontime">Đúng hạn (${t.duration_days}d)</span>`}</td>
+        </tr>
+      `).join('');
+
+      document.getElementById('pagerInfo').textContent = `Hiển thị ${slice.length} / ${FILTERED_TASKS.length} task (Trang ${CURRENT_PAGE}/${totalPages})`;
+    }
+
+    function changePage(delta) {
+      const totalPages = Math.max(1, Math.ceil(FILTERED_TASKS.length / PAGE_SIZE));
+      CURRENT_PAGE = Math.min(totalPages, Math.max(1, CURRENT_PAGE + delta));
+      renderTable();
+    }
+
+    function escapeHtml(s) {
+      return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    }
+
+    function loadTaskToSimulator(taskKey) {
+      const t = DATA.tasks.find(x => x.task_key === taskKey);
+      if (!t) return;
+      document.getElementById('simTitle').value = t.title;
+      document.getElementById('simType').value = ['Bug','Improvement','New Feature','Task'].includes(t.issue_type) ? t.issue_type : 'Bug';
+      document.getElementById('simPriority').value = ['Blocker','Critical','Major','Minor','Trivial'].includes(t.priority) ? t.priority : 'Major';
+      const wl = Math.min(60, Math.max(1, t.assignee_workload || 15));
+      document.getElementById('simWorkload').value = wl;
+      document.getElementById('simWlLabel').textContent = wl;
+      const bl = Math.min(5000, Math.max(0, t.body_len || 0));
+      document.getElementById('simBodyLen').value = bl;
+      document.getElementById('simBodyLabel').textContent = bl;
+      document.getElementById('simComponents').value = t.num_components || 1;
+      document.getElementById('simComments').value = t.num_comments || 0;
+      document.getElementById('simHour').value = t.created_hour ?? 14;
+      document.getElementById('simDow').value = t.created_dayofweek ?? 2;
+
+      switchTab('simulator', document.querySelectorAll('.tab-btn')[1]);
+      runSimulation();
+    }
+
+    function loadSampleDelayedTask() {
+      const delayed = DATA.tasks.find(t => t.actual_is_delayed === 1 && t.rf_prob >= 0.45);
+      if (delayed) loadTaskToSimulator(delayed.task_key);
+    }
+
+    function applyReallocationToForm() {
+      document.getElementById('simWorkload').value = LAST_REALLOC_WL;
+      document.getElementById('simWlLabel').textContent = LAST_REALLOC_WL;
+      runSimulation();
+    }
+
+    async function runSimulation() {
+      const payload = {
+        title: document.getElementById('simTitle').value,
+        issue_type: document.getElementById('simType').value,
+        priority: document.getElementById('simPriority').value,
+        assignee_workload: parseInt(document.getElementById('simWorkload').value, 10),
+        body_len: parseInt(document.getElementById('simBodyLen').value, 10),
+        num_components: parseInt(document.getElementById('simComponents').value, 10),
+        num_comments: parseInt(document.getElementById('simComments').value, 10),
+        created_hour: parseInt(document.getElementById('simHour').value, 10),
+        created_dayofweek: parseInt(document.getElementById('simDow').value, 10),
+        threshold: parseFloat(document.getElementById('thresholdSlider').value)
+      };
+
+      const res = await fetch('/api/simulate', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(payload)
+      });
+      const out = await res.json();
+
+      document.getElementById('simRfProbText').textContent = `${(out.rf_prob * 100).toFixed(1)}%`;
+      document.getElementById('simRfBar').style.width = `${(out.rf_prob * 100).toFixed(1)}%`;
+      document.getElementById('simRfBar').style.background = out.rf_delayed ? '#dc2626' : '#059669';
+
+      document.getElementById('simLrProbText').textContent = `${(out.lr_prob * 100).toFixed(1)}%`;
+      document.getElementById('simLrBar').style.width = `${(out.lr_prob * 100).toFixed(1)}%`;
+
+      const recBox = document.getElementById('simRecBox');
+      recBox.className = 'tier-box ' + (out.recommendation.tier === 'level1' ? 'l1' : out.recommendation.tier === 'level2' ? 'l2' : 'l3');
+      document.getElementById('simTierLabel').textContent = out.recommendation.tier_label;
+      document.getElementById('simDecisionText').textContent = out.rf_delayed ? 'Cảnh báo: Nguy cơ trễ hạn (> 5 ngày)' : 'Dự báo: Đạt tiến độ Sprint';
+      document.getElementById('simActionText').textContent = out.recommendation.action;
+
+      const sim = out.reallocation_simulation;
+      LAST_REALLOC_WL = sim.to_workload;
+      document.getElementById('simReallocText').innerHTML =
+        `Nếu san sẻ tải trọng nhân sự từ <strong>${sim.from_workload}</strong> → <strong>${sim.to_workload} task</strong>: ` +
+        `Xác suất trễ RF thay đổi từ <strong>${(out.rf_prob*100).toFixed(1)}%</strong> thành <strong>${(sim.rf_prob_after*100).toFixed(1)}%</strong> ` +
+        `(LR: ${(out.lr_prob*100).toFixed(1)}% → ${(sim.lr_prob_after*100).toFixed(1)}%).`;
+    }
+
+    function renderAnalyticsTab() {
+      document.getElementById('benchmarkTbody').innerHTML = DATA.benchmark.map(b => `
+        <tr>
+          <td><strong>${b.model}</strong></td>
+          <td>${(b.cv_5fold_roc_auc_mean).toFixed(4)} ± ${b.cv_5fold_roc_auc_std.toFixed(4)}</td>
+          <td><strong>${b.new_data_roc_auc.toFixed(4)}</strong></td>
+          <td>${b.new_data_pr_auc.toFixed(4)}</td>
+          <td><strong>${(b.new_recall_0_35 * 100).toFixed(1)}%</strong></td>
+        </tr>
+      `).join('');
+
+      const topImp = DATA.feature_importance.slice(0, 8);
+      const maxPct = Math.max(...topImp.map(x => x.importance_pct), 1);
+      document.getElementById('mdiBars').innerHTML = topImp.map(x => `
+        <div class="bar-row">
+          <span><strong>${x.feature}</strong></span>
+          <div class="bar-track"><div class="bar-fill" style="width:${(x.importance_pct/maxPct*100).toFixed(1)}%"></div></div>
+          <span style="text-align:right;font-weight:700;color:var(--primary-dark)">${x.importance_pct.toFixed(2)}%</span>
+        </div>
+      `).join('');
+
+      const outMap = {};
+      DATA.eda_outliers.forEach(o => { outMap[o.dataset + '|' + o.feature] = o; });
+      document.getElementById('edaTbody').innerHTML = DATA.eda_summary.map(s => {
+        const o = outMap[s.dataset + '|' + s.feature] || {};
+        return `
+          <tr>
+            <td>${s.dataset === 'old_sample_600' ? 'Tập mẫu cũ (600)' : 'Tập mới (1.026)'}</td>
+            <td><strong>${s.feature}</strong></td>
+            <td>${s.mean}</td>
+            <td>${s.median_50pct}</td>
+            <td>${s.iqr}</td>
+            <td>${s.skewness}</td>
+            <td>${s.max}</td>
+            <td>${o.iqr_outlier_count ?? '-'} (${o.iqr_outlier_pct ?? '-'}%)</td>
+            <td>${o.zscore_gt3_count ?? '-'}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    async function init() {
+      const res = await fetch('/api/overview');
+      DATA = await res.json();
+      const tr = DATA.eval_metrics.train_dataset;
+      const te = DATA.eval_metrics.test_new_dataset;
+      document.getElementById('datasetBadge').textContent =
+        `Train: ${tr.num_records} tasks (60/40) • Test mới: ${te.num_records} tasks (26/10–04/12)`;
+
+      const types = [...new Set(DATA.tasks.map(t => t.issue_type))].sort();
+      types.forEach(tp => document.getElementById('typeFilter').insertAdjacentHTML('beforeend', `<option value="${tp}">${tp}</option>`));
+      ['Blocker','Critical','Major','Minor','Trivial'].forEach(p =>
+        document.getElementById('prioFilter').insertAdjacentHTML('beforeend', `<option value="${p}">${p}</option>`));
+
+      recomputeDashboard();
+      renderAnalyticsTab();
+      runSimulation();
+    }
+
+    init();
+  </script>
+</body>
+</html>

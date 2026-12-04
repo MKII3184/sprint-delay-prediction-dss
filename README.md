@@ -16,7 +16,8 @@ Hệ thống học máy hỗ trợ **Project Manager / Scrum Master** nhận di�
 │   ├── crawl_new_tasks.py          # Cào các task mới sau mốc 26/10/2026 để kiểm thử ngoài thời gian
 │   ├── dataprocess.py              # Tiền xử lý & tạo 24 đặc trưng số học từ data/raw/jira_spark_tasks_sample_600.xlsx
 │   ├── eda.py                      # Phân tích mô tả (Mean, Median, IQR, Skewness, Heatmap) & phát hiện ngoại lai
-│   └── train_models.py             # Huấn luyện 100% tập mẫu cũ, benchmark 6 thuật toán (5-Fold CV) & test trên tập mới
+│   ├── train_models.py             # Huấn luyện 100% tập mẫu cũ, benchmark 6 thuật toán (5-Fold CV) & test trên tập mới
+│   └── dashboard.py                # Flask Web Dashboard tương tác điều phối Sprint & mô phỏng What-If (Live AI)
 ├── data/
 │   ├── raw/
 │   │   └── jira_spark_tasks_sample_600.xlsx  # Tập mẫu gốc 600 task (24/07/2026 – 26/10/2026, tỷ lệ 60/40)
@@ -35,7 +36,8 @@ Hệ thống học máy hỗ trợ **Project Manager / Scrum Master** nhận di�
 │   ├── roc_comparison.png          # Biểu đồ so sánh đường cong ROC trên dữ liệu mới
 │   └── feature_importance.png      # Biểu đồ Top 10 đặc trưng quan trọng nhất
 ├── docs/
-│   └── Hệ Thống Hỗ Trợ Ra Quyết Định Dự Báo Trễ Hạn Sprint.pdf  # Slide báo cáo đồ án (đã đồng bộ số liệu)
+│   ├── Hệ Thống Hỗ Trợ Ra Quyết Định Dự Báo Trễ Hạn Sprint.pdf  # Slide báo cáo đồ án (14 slide, kèm Demo & Benchmark)
+│   └── Kich_Ban_Thuyet_Trinh_Khach_Hang.md                      # Kịch bản thuyết trình & Live Demo cho khách hàng
 ├── models/                         # Chứa file nhị phân mô hình *.joblib khi chạy train_models.py (gitignore)
 ├── requirements.txt
 ├── PythonApplication1.pyproj
@@ -115,6 +117,9 @@ python src/crawl_new_tasks.py
 
 # 5. Huấn luyện trên 100% tập cũ, benchmark 6 thuật toán (5-Fold CV) & test trên tập mới
 python src/train_models.py
+
+# 6. Khởi chạy Dashboard tương tác (mở trình duyệt tại http://127.0.0.1:8501)
+python src/dashboard.py
 ```
 
 ---

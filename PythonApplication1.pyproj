@@ -24,6 +24,7 @@
     <Compile Include="src\__init__.py" />
     <Compile Include="src\crawl_new_tasks.py" />
     <Compile Include="src\crawl_tasks.py" />
+    <Compile Include="src\dashboard.py" />
     <Compile Include="src\dataprocess.py" />
     <Compile Include="src\eda.py" />
     <Compile Include="src\train_models.py" />
