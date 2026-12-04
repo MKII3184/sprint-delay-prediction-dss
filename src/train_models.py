@@ -62,7 +62,15 @@ PRIORITY_RANK = {"Blocker": 5, "Critical": 4, "Major": 3, "Minor": 2, "Trivial":
 
 
 def summarize_raw_dataset(df: pd.DataFrame, source_name: str) -> dict[str, object]:
-    """Tạo thống kê khoảng thời gian và phân bố nhãn cho một tập dữ liệu thô."""
+    """Tạo thống kê khoảng thời gian và phân bố nhãn cho một tập dữ liệu thô.
+
+    Args:
+        df (pd.DataFrame): Bảng dữ liệu thô chứa `created_at`, `resolved_at` và `is_delayed`.
+        source_name (str): Tên tệp nguồn dùng để ghi chú trong báo cáo JSON.
+
+    Returns:
+        dict[str, object]: Từ điển chứa tổng số dòng, khoảng thời gian min/max và tỷ lệ nhãn.
+    """
     created = pd.to_datetime(df["created_at"])
     resolved = pd.to_datetime(df["resolved_at"])
     ratio = df["is_delayed"].value_counts(normalize=True).round(4).to_dict()
@@ -80,7 +88,15 @@ def summarize_raw_dataset(df: pd.DataFrame, source_name: str) -> dict[str, objec
 
 
 def preprocess_raw_tasks(raw_df: pd.DataFrame, feature_columns: list[str]) -> tuple[pd.DataFrame, pd.Series]:
-    """Áp dụng cùng pipeline kỹ nghệ đặc trưng như `dataprocess.py` và căn chỉnh đúng 24 cột huấn luyện."""
+    """Áp dụng cùng pipeline kỹ nghệ đặc trưng như `dataprocess.py` và căn chỉnh đúng 24 cột huấn luyện.
+
+    Args:
+        raw_df (pd.DataFrame): Dữ liệu thô cần chuyển đổi (VD: `jira_tasks_after_oct26.csv`).
+        feature_columns (list[str]): Thứ tự chính xác 24 cột đặc trưng của tập huấn luyện.
+
+    Returns:
+        tuple[pd.DataFrame, pd.Series]: Ma trận đặc trưng `X_new` (24 cột) và chuỗi nhãn `y_new`.
+    """
     df = raw_df.copy()
     df["created_at"] = pd.to_datetime(df["created_at"])
     df["created_hour"] = df["created_at"].dt.hour
@@ -107,7 +123,16 @@ def preprocess_raw_tasks(raw_df: pd.DataFrame, feature_columns: list[str]) -> tu
 
 
 def evaluate_at_threshold(y_true: pd.Series, probs, threshold: float) -> dict[str, object]:
-    """Tính các chỉ số phân loại tại một ngưỡng xác suất xác định."""
+    """Tính các chỉ số phân loại tại một ngưỡng xác suất xác định.
+
+    Args:
+        y_true (pd.Series): Nhãn thực tế (0 = đúng hạn, 1 = trễ hạn).
+        probs (array-like): Xác suất dự đoán lớp 1 (trễ hạn) nằm trong [0, 1].
+        threshold (float): Ngưỡng cắt phân loại (mẫu có `probs >= threshold` dự đoán là 1).
+
+    Returns:
+        dict[str, object]: Từ điển chứa `threshold`, `accuracy`, `precision`, `recall`, `f1`, `confusion_matrix`.
+    """
     preds = (probs >= threshold).astype(int)
     return {
         "threshold": threshold,
@@ -120,7 +145,15 @@ def evaluate_at_threshold(y_true: pd.Series, probs, threshold: float) -> dict[st
 
 
 def evaluate_split(y_true: pd.Series, probs) -> dict[str, object]:
-    """Đánh giá đầy đủ ROC-AUC, PR-AUC và các chỉ số tại ngưỡng 0.50 & 0.35 cho một tập test."""
+    """Đánh giá đầy đủ ROC-AUC, PR-AUC và các chỉ số tại ngưỡng 0.50 & 0.35 cho một tập test.
+
+    Args:
+        y_true (pd.Series): Nhãn thực tế của tập kiểm thử.
+        probs (array-like): Xác suất dự đoán lớp 1 trên tập kiểm thử đó.
+
+    Returns:
+        dict[str, object]: Thống kê cỡ mẫu, tỷ lệ trễ, `roc_auc`, `pr_auc` và kết quả tại 2 ngưỡng `0.50`, `0.35`.
+    """
     return {
         "num_records": int(len(y_true)),
         "delayed_count": int(y_true.sum()),
@@ -143,7 +176,18 @@ def save_plots(
     importances: pd.Series,
     output_dir: Path,
 ) -> None:
-    """Lưu biểu đồ ROC so sánh 2 giai đoạn test (20% nội bộ & thực tế mới) và Top 10 Feature Importance."""
+    """Lưu biểu đồ ROC so sánh 2 giai đoạn test (20% nội bộ & thực tế mới) và Top 10 Feature Importance.
+
+    Args:
+        y_test_holdout (pd.Series): Nhãn thực tế trên tập 20% Test nội bộ (120 mẫu).
+        lr_probs_holdout (array-like): Xác suất dự đoán của Logistic Regression trên tập 20% Test nội bộ.
+        rf_probs_holdout (array-like): Xác suất dự đoán của Random Forest trên tập 20% Test nội bộ.
+        y_new (pd.Series): Nhãn thực tế trên tập dữ liệu thực tế mới (1.026 mẫu).
+        lr_probs_new (array-like): Xác suất dự đoán của Logistic Regression trên tập thực tế mới.
+        rf_probs_new (array-like): Xác suất dự đoán của Random Forest trên tập thực tế mới.
+        importances (pd.Series): Độ quan trọng đặc trưng MDI từ Random Forest đã sắp xếp giảm dần.
+        output_dir (Path): Thư mục lưu 2 ảnh `.png` (`reports/`).
+    """
     fig, axes = plt.subplots(1, 2, figsize=(12, 5))
 
     # Khung trái: ROC trên 20% Test nội bộ (120 mẫu)

@@ -29,8 +29,10 @@ from flask import Flask, jsonify, render_template, request  # Framework web nh�
 
 # Hỗ trợ chạy cả `python src/dashboard.py` và `python -m src.dashboard`
 try:
+    from src.eda import main as run_eda
     from src.train_models import KEYWORDS, PRIORITY_RANK, main as train_all_models
 except ImportError:
+    from eda import main as run_eda
     from train_models import KEYWORDS, PRIORITY_RANK, main as train_all_models
 
 # --- CẤU HÌNH ĐƯỜNG DẪN GỐC & TỆP DỮ LIỆU ---
@@ -55,10 +57,13 @@ app = Flask(__name__, template_folder=str(TEMPLATE_DIR))
 
 
 def ensure_artifacts_ready() -> None:
-    """Đảm bảo mô hình `.joblib` và báo cáo dự đoán đã được tạo trước khi khởi động Dashboard."""
-    if not (LR_MODEL_PATH.exists() and RF_MODEL_PATH.exists() and NEW_PRED_PATH.exists()):
-        print("Chưa có đầy đủ mô hình/dự đoán, đang chạy huấn luyện tự động...")
+    """Đảm bảo mô hình `.joblib`, dữ liệu mới và báo cáo EDA/dự đoán đã sẵn sàng trước khi mở Dashboard."""
+    if not (LR_MODEL_PATH.exists() and RF_MODEL_PATH.exists() and NEW_RAW_PATH.exists() and NEW_PRED_PATH.exists() and METRICS_JSON_PATH.exists()):
+        print("Chưa có đầy đủ mô hình/dữ liệu kiểm thử, đang chạy huấn luyện tự động...")
         train_all_models()
+    if not EDA_SUMMARY_CSV_PATH.exists():
+        print("Chưa có bảng thống kê mô tả EDA, đang chạy `src/eda.py` tự động...")
+        run_eda()
 
 
 def load_dashboard_state() -> dict[str, object]:
