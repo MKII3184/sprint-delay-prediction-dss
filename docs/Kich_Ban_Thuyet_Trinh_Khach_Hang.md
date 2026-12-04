@@ -62,7 +62,7 @@
 
 ### Slide 12 & 13 — Kiểm chứng trên 1.026 task mới hoàn toàn
 > *"Để chứng minh hệ thống không chỉ chạy đẹp trên dữ liệu cũ, chúng em đã giữ nguyên mô hình huấn luyện trên dữ liệu đến hết ngày 26/10/2026 và đem đi dự đoán toàn bộ **1.026 task phát sinh mới từ 26/10 đến 04/12/2026** — giai đoạn mà tỷ lệ trễ thực tế giảm xuống chỉ còn **14.9%** và khối lượng công việc biến động rất mạnh.*
-> *Kết quả đối chứng 6 thuật toán cho thấy: các mô hình nhạy cảm khoảng cách như SVM suy giảm mạnh (`AUC 0.477`), trong khi **Logistic Regression (`0.869`)** và **Random Forest (`0.775`, `Recall@0.35 = 69.3%`)** vẫn giữ độ ổn định rất cao."*
+> *Kết quả kiểm chứng cho thấy cả hai mô hình đều giữ độ ổn định rất cao: **Logistic Regression** đạt **ROC-AUC 0.869** (xếp hạng rủi ro xuất sắc), còn **Random Forest** đạt **ROC-AUC 0.775** và ở ngưỡng DSS `0.35` đạt **Recall 69.3%** (`106/153` task trễ, thời gian trễ trung bình `12.35` ngày)."*
 
 ### Slide 14 — Kịch bản Live Demo Dashboard (Thao tác trực tiếp cho khách hàng xem)
 Chuyển sang cửa sổ trình duyệt đang mở **`http://127.0.0.1:8501`** (chạy bằng lệnh `python src/dashboard.py`):
@@ -77,7 +77,7 @@ Chuyển sang cửa sổ trình duyệt đang mở **`http://127.0.0.1:8501`** (
    - Bấm vào 1 dòng task bất kỳ trong bảng (hoặc bấm nút **"Nạp 1 ca trễ thực tế"**).
    - Chỉ vào thanh xác suất Random Forest & Logistic Regression đang chạy trực tiếp từ file `.joblib`: *"Ngay khi tạo task mới hoặc chỉnh sửa thông số trên Jira, hệ thống chấm điểm rủi ro tức thì, phân loại Cấp độ 1 và gợi ý ghép đôi Senior. Anh/chị có thể kéo thanh trượt **Độ dài mô tả**, **Số module** hoặc bấm **Áp dụng giảm tải nhân sự** để xem xác suất thay đổi ngay lập tức."*
 4. **Bước 4 — Chốt giá trị tích hợp (Tab 3 + Slide 12):**
-   - Mở nhanh Tab 3 cho khách hàng thấy sự minh bạch về phân tích dữ liệu (EDA, Outlier `1.5×IQR`) và bảng đối chứng 6 mô hình.
+   - Mở nhanh Tab 3 cho khách hàng thấy sự minh bạch về phân tích dữ liệu (EDA: Mean, Median, IQR, Skewness) và bảng so sánh chi tiết 2 mô hình Logistic Regression & Random Forest.
    - Chốt: *"Hệ thống sẵn sàng tích hợp qua Jira Webhook với độ trễ dưới 100ms, chỉ đóng vai trò trợ lý khuyến nghị — quyền quyết định cuối cùng luôn thuộc về anh/chị PM."*
 
 ---
