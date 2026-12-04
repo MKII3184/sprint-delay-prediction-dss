@@ -64,10 +64,10 @@ Hệ thống học máy hỗ trợ **Project Manager / Scrum Master** nhận di�
 | Trường thô | Kiểu thuộc tính (DS03) | Cách xử lý trong `dataprocess.py` / `train_models.py` | Đặc trưng đầu ra & Lý do |
 | --- | --- | --- | --- |
 | `task_key` | Định danh (Nominal ID) | **Loại bỏ** | Mã định danh duy nhất không mang quy luật tổng quát, tránh học vẹt ID. |
-| `title` | Văn bản tự do | Đếm độ dài ký tự, số từ và quét 10 từ khóa kỹ thuật (`fix`, `support`, `add`, `test`, `fail`, `error`, `cleanup`, `release`, `doc`, `sql`) | `title_len`, `title_word_count`, `kw_*` (12 biến) — bắt tín hiệu lỗi phức tạp từ tiêu đề mà không gây bùng nổ số chiều. |
+| `title` | Văn bản tự do | Đếm độ dài ký tự, số từ và quét 10 từ khóa kỹ thuật bằng biên từ regex (`rf"\b{kw}"`: `fix`, `support`, `add`, `test`, `fail`, `error`, `cleanup`, `release`, `doc`, `sql`) | `title_len`, `title_word_count`, `kw_*` (12 biến) — bắt tín hiệu kỹ thuật chuẩn xác (không khớp nhầm từ con như `address`/`docker`) mà không gây bùng nổ số chiều. |
 | `issue_type` | Danh mục (Nominal) | **One-Hot Encoding** (`pd.get_dummies(..., prefix='type', dtype=int)`) + `.reindex(..., fill_value=0)` khi test | `type_Bug`, `type_Improvement`, `type_New Feature`, `type_Task` (4 biến) — không áp đặt thứ tự giả giữa các loại công việc. |
 | `priority` | Thứ bậc (Ordinal) | **Ordinal Encoding** (`Blocker=5`, `Critical=4`, `Major=3`, `Minor=2`, `Trivial=1`, mặc định `3`) | `priority_level` (1 biến) — giữ đúng thứ tự mức độ khẩn cấp quản trị. |
-| `assignee` | Danh mục nhiều giá trị | Đếm số task mỗi nhân sự đảm nhận (`value_counts().to_dict()`) rồi bỏ tên thô | `assignee_workload` (1 biến) — lượng hóa tải trọng công việc thay vì One-Hot >100 tên lập trình viên gây ma trận thưa. |
+| `assignee` | Danh mục nhiều giá trị | Học từ điển `workload_map` (`value_counts().to_dict()`) **CHỈ TRÊN 80% TẬP TRAIN** (lưu vào `models/workload_map.json`; người mới = `1`) rồi bỏ tên thô | `assignee_workload` (1 biến) — loại bỏ hoàn toàn **Data Leakage** giữa Train/Test và chống lệch thang đo theo kích thước batch. |
 | `num_comments` | Tỷ lệ (Ratio) | Giữ nguyên số nguyên | `num_comments` (1 biến) — phản ánh mức độ trao đổi/tranh luận kỹ thuật. |
 | `body_len` | Tỷ lệ (Ratio) | Đếm số ký tự mô tả (`description`) đã làm sạch xuống dòng | `body_len` (1 biến) — đo độ chi tiết của đặc tả kỹ thuật. |
 | `num_components` | Tỷ lệ (Ratio) | Đếm số module/component liên quan | `num_components` (1 biến) — phản ánh độ phụ thuộc liên module. |
@@ -86,7 +86,7 @@ Bám sát nội dung chương **Descriptive Analysis (`DS07`)**, chạy `python 
   - `duration_days`: `mean = 7.256` ngày, `median = 3.13` ngày, `IQR = 8.353`, `skewness = 2.221`, `max = 69.3` ngày. Độ lệch phải mạnh cho thấy phần lớn task xong nhanh nhưng một số task phức tạp kéo dài nhiều tuần — lý giải vì sao bài toán phân loại nhị phân (`> 5 ngày`) ổn định hơn hồi quy trực tiếp số ngày.
   - `body_len`: `mean = 954.67`, `median = 612.50`, `IQR = 1325.25`, `skewness = 2.170`, `max = 8970`.
   - `assignee_workload`: `mean = 16.98`, `median = 14.00`, `IQR = 27.00`, `max = 47`.
-- **Tương quan tuyến tính Pearson mạnh nhất với `is_delayed`:** `assignee_workload` (`-0.2833`), `priority_level` (`-0.2378`), `kw_error` (`+0.1662`), `body_len` (`+0.1552`).
+- **Tương quan tuyến tính Pearson mạnh nhất với `is_delayed`:** `assignee_workload` (`-0.2833`), `priority_level` (`-0.2378`), `body_len` (`+0.1552`), `kw_fix` (`-0.1289`), `kw_test` (`-0.1006`), `kw_error` (`+0.0941`), `num_comments` (`+0.0826`). (Trong Apache Spark, nhân sự cốt cán `Core Maintainer` nhận nhiều task quen việc thường đóng task nhanh hơn nên tương quan mang dấu âm `-0.2833`, trong khi mô tả dài `body_len` phản ánh yêu cầu phức tạp dễ trễ hơn `+0.1552`.)
 
 ![EDA Distribution](reports/eda_distribution.png)
 
@@ -136,27 +136,27 @@ python src/dashboard.py
 
 | Giai đoạn kiểm thử | Mô hình | ROC-AUC | PR-AUC | Ngưỡng | Accuracy | Precision | Recall | F1-Score | Confusion Matrix `[[TN, FP], [FN, TP]]` |
 | --- | --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | --- |
-| **Test 20% nội bộ** (`n=120`) | Logistic Regression | 0.7729 | 0.7037 | `0.50` | 71.67% | 65.22% | 62.50% | 0.6383 | `[[56, 16], [18, 30]]` |
-| **Test 20% nội bộ** (`n=120`) | Logistic Regression | 0.7729 | 0.7037 | `0.35` | 65.83% | 54.93% | 81.25% | 0.6555 | `[[40, 32], [9, 39]]` |
-| **Test 20% nội bộ** (`n=120`) | **Random Forest** | **0.7931** | **0.7461** | `0.50` | 72.50% | 68.29% | 58.33% | 0.6292 | `[[59, 13], [20, 28]]` |
-| **Test 20% nội bộ** (`n=120`) | **Random Forest** | **0.7931** | **0.7461** | **`0.35` (DSS)** | 69.17% | 57.97% | **83.33%** | **0.6838** | `[[43, 29], [8, 40]]` |
-| **Thực tế mới** (`n=1.026`) | **Logistic Regression** | **0.8705** | **0.4570** | `0.50` | 84.21% | 45.79% | 32.03% | 0.3769 | `[[815, 58], [104, 49]]` |
-| **Thực tế mới** (`n=1.026`) | **Logistic Regression** | **0.8705** | **0.4570** | `0.35` | 83.33% | 45.54% | 60.13% | 0.5183 | `[[763, 110], [61, 92]]` |
-| **Thực tế mới** (`n=1.026`) | Random Forest | 0.7644 | 0.3902 | `0.50` | 83.63% | 42.11% | 26.14% | 0.3226 | `[[818, 55], [113, 40]]` |
-| **Thực tế mới** (`n=1.026`) | **Random Forest** | 0.7644 | 0.3902 | **`0.35` (DSS)** | 78.56% | 38.33% | **71.90%** | 0.5000 | `[[696, 177], [43, 110]]` |
+| **Test 20% nội bộ** (`n=120`) | Logistic Regression | 0.7836 | 0.7042 | `0.50` | 74.17% | 67.35% | 68.75% | 0.6804 | `[[56, 16], [15, 33]]` |
+| **Test 20% nội bộ** (`n=120`) | Logistic Regression | 0.7836 | 0.7042 | `0.35` | 65.83% | 54.67% | 85.42% | 0.6667 | `[[38, 34], [7, 41]]` |
+| **Test 20% nội bộ** (`n=120`) | **Random Forest** | **0.7914** | **0.7396** | `0.50` | 73.33% | 67.39% | 64.58% | 0.6596 | `[[57, 15], [17, 31]]` |
+| **Test 20% nội bộ** (`n=120`) | **Random Forest** | **0.7914** | **0.7396** | **`0.35` (DSS)** | 69.17% | 57.75% | **85.42%** | **0.6891** | `[[42, 30], [7, 41]]` |
+| **Thực tế mới** (`n=1.026`) | **Logistic Regression** | **0.8658** | **0.4706** | `0.50` | 84.11% | 46.48% | 43.14% | 0.4475 | `[[797, 76], [87, 66]]` |
+| **Thực tế mới** (`n=1.026`) | **Logistic Regression** | **0.8658** | **0.4706** | `0.35` | 82.75% | 45.59% | 81.05% | 0.5835 | `[[725, 148], [29, 124]]` |
+| **Thực tế mới** (`n=1.026`) | Random Forest | 0.8376 | 0.4163 | `0.50` | 83.63% | 44.90% | 43.14% | 0.4400 | `[[792, 81], [87, 66]]` |
+| **Thực tế mới** (`n=1.026`) | **Random Forest** | **0.8376** | **0.4163** | **`0.35` (DSS)** | 76.22% | 36.96% | **84.31%** | 0.5139 | `[[653, 220], [24, 129]]` |
 
-*(5-Fold Stratified CV trên 80% Train = 480 mẫu: Logistic Regression `0.6607 ± 0.0270`, Random Forest `0.6725 ± 0.0576`.)*
+*(5-Fold Stratified CV trên 80% Train = 480 mẫu: Logistic Regression `0.6523 ± 0.0282`, Random Forest `0.6695 ± 0.0506`.)*
 
 ![ROC Comparison](reports/roc_comparison.png)
 
 ### Độ quan trọng đặc trưng (Random Forest MDI — 80% Train)
 
-1. `assignee_workload`: **17.93%**
-2. `body_len`: **14.74%**
-3. `title_len`: **10.67%**
-4. `created_hour`: **9.83%**
-5. `priority_level`: **8.36%**
-6. `title_word_count`: **8.04%**
+1. `assignee_workload`: **18.85%**
+2. `body_len`: **14.89%**
+3. `title_len`: **11.57%**
+4. `created_hour`: **9.63%**
+5. `title_word_count`: **8.25%**
+6. `priority_level`: **7.99%**
 
 ![Feature Importance](reports/feature_importance.png)
 
@@ -164,10 +164,11 @@ python src/dashboard.py
 
 ## 6. Giới hạn kỹ thuật & Hướng khắc phục khi triển khai thực tế
 
-1. **Tối ưu chi phí sai lầm theo ngưỡng DSS (`0.35`):**
-   - Trong quản lý Sprint, bỏ sót task trễ (**False Negative**) gây vỡ Sprint; cảnh báo nhầm (**False Positive**) chỉ tốn 2–3 phút kiểm tra trong Daily Standup. Hạ ngưỡng từ `0.50` xuống `0.35` giúp Random Forest nâng Recall từ **58.33% → 83.33%** (trên 20% Test nội bộ) và từ **26.14% → 71.90%** trên 1.026 task thực tế mới (bắt được 110/153 task trễ, thời gian trễ trung bình `12.20` ngày).
-2. **Trượt phân phối (`Data Drift` & `Label Shift`) ở `assignee_workload`:**
-   - Tỷ lệ trễ thực tế giảm từ **40%** (tập cũ) xuống **14.91%** (tập mới). Đồng thời, `assignee_workload` đếm theo tổng số task trong cả batch nên thang đo tăng từ `max = 47` (600 task) lên `max = 573` (1.026 task).
-   - **Hướng khắc phục khi vận hành thật:** Tính `assignee_workload` theo **cửa sổ trượt cố định** (ví dụ: số task đang mở của lập trình viên trong 7 hoặc 14 ngày gần nhất) và hiệu chỉnh xác suất (Platt Scaling / Isotonic Regression) định kỳ.
+1. **Tối ưu chi phí sai lầm theo ngưỡng DSS (`0.35`) & Phân tầng hành động:**
+   - Trong quản lý Sprint, bỏ sót task trễ (**False Negative**) gây vỡ Sprint; cảnh báo nhầm (**False Positive**) chỉ tốn 2–3 phút kiểm tra trong Daily Standup. Hạ ngưỡng từ `0.50` xuống `0.35` giúp Random Forest nâng Recall từ **64.58% → 85.42%** (trên 20% Test nội bộ) và từ **43.14% → 84.31%** trên 1.026 task thực tế mới (bắt được **129/153** task trễ, thời gian trễ trung bình `11.71` ngày).
+   - Trên Dashboard (RF `@0.35`), 349 cảnh báo (34.0%) được tách rõ: **Cấp độ 1 • Khẩn cấp (`189` task)** (`Blocker`/`Critical`, `≥ 2` module hoặc mô tả `≥ 1.200` ký tự → ghép đôi Senior), **Cấp độ 2 • Cân nhắc (`160` task)** (→ cắt giảm phạm vi phụ), và **Cấp độ 3 • An toàn (`677` task)**.
+2. **Xử lý Data Drift ở `assignee_workload` & Label Shift (`40% → 14.91%`):**
+   - Tỷ lệ trễ thực tế giảm từ **40%** (tập cũ) xuống **14.91%** (tập mới). Khi học `workload_map` độc lập trên 80% Train (lưu vào `models/workload_map.json`, người mới = `1`), mô hình loại bỏ hoàn toàn sự phình thang đo theo kích thước batch (`max = 47` vs `573`), nhờ đó Random Forest giữ vững **ROC-AUC = 0.8376** và **Recall@0.35 = 84.31%** trên dữ liệu mới.
+   - **Hướng khắc phục khi mở rộng Production:** Chuẩn hóa `assignee_workload` theo **cửa sổ trượt 7–14 ngày cố định** (rolling window) trên Jira Webhook và hiệu chỉnh xác suất (Platt Scaling / Isotonic Regression) định kỳ khi *Label Shift* thay đổi.
 3. **Tính thời điểm của `num_comments`:**
    - Dữ liệu lịch sử Jira lưu tổng comment tính tới lúc đóng task (`mean = 1.16` ở tập cũ, `1.02` ở tập mới). Khi chạy dự đoán **ngay lúc task vừa mới tạo** đầu Sprint, `num_comments` gần như bằng `0`, nên cần coi trường này là *proxy* đánh giá giữa Sprint (sau khi đã có trao đổi kỹ thuật) hoặc chỉ lấy số comment trước mốc đánh giá.

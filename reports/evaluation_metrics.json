@@ -21,7 +21,8 @@
     "internal_test_size": 120,
     "internal_test_ratio": 0.2,
     "stratified": true,
-    "random_state": 42
+    "random_state": 42,
+    "leak_free_workload_mapping": true
   },
   "test_new_dataset": {
     "source_file": "jira_tasks_after_oct26.csv",
@@ -42,46 +43,46 @@
   "features_count": 24,
   "models": {
     "logistic_regression": {
-      "cv_5fold_train80_roc_auc_mean": 0.6607,
-      "cv_5fold_train80_roc_auc_std": 0.027,
+      "cv_5fold_train80_roc_auc_mean": 0.6523,
+      "cv_5fold_train80_roc_auc_std": 0.0282,
       "internal_test_20pct": {
         "num_records": 120,
         "delayed_count": 48,
         "delayed_ratio": 0.4,
-        "roc_auc": 0.7729,
-        "pr_auc": 0.7037,
-        "mean_predicted_prob": 0.4188,
+        "roc_auc": 0.7836,
+        "pr_auc": 0.7042,
+        "mean_predicted_prob": 0.426,
         "threshold_0_50": {
           "threshold": 0.5,
-          "accuracy": 0.7167,
-          "precision": 0.6522,
-          "recall": 0.625,
-          "f1": 0.6383,
+          "accuracy": 0.7417,
+          "precision": 0.6735,
+          "recall": 0.6875,
+          "f1": 0.6804,
           "confusion_matrix": [
             [
               56,
               16
             ],
             [
-              18,
-              30
+              15,
+              33
             ]
           ]
         },
         "threshold_0_35": {
           "threshold": 0.35,
           "accuracy": 0.6583,
-          "precision": 0.5493,
-          "recall": 0.8125,
-          "f1": 0.6555,
+          "precision": 0.5467,
+          "recall": 0.8542,
+          "f1": 0.6667,
           "confusion_matrix": [
             [
-              40,
-              32
+              38,
+              34
             ],
             [
-              9,
-              39
+              7,
+              41
             ]
           ]
         }
@@ -90,86 +91,86 @@
         "num_records": 1026,
         "delayed_count": 153,
         "delayed_ratio": 0.1491,
-        "roc_auc": 0.8705,
-        "pr_auc": 0.457,
-        "mean_predicted_prob": 0.1342,
+        "roc_auc": 0.8658,
+        "pr_auc": 0.4706,
+        "mean_predicted_prob": 0.28,
         "threshold_0_50": {
           "threshold": 0.5,
-          "accuracy": 0.8421,
-          "precision": 0.4579,
-          "recall": 0.3203,
-          "f1": 0.3769,
+          "accuracy": 0.8411,
+          "precision": 0.4648,
+          "recall": 0.4314,
+          "f1": 0.4475,
           "confusion_matrix": [
             [
-              815,
-              58
+              797,
+              76
             ],
             [
-              104,
-              49
+              87,
+              66
             ]
           ]
         },
         "threshold_0_35": {
           "threshold": 0.35,
-          "accuracy": 0.8333,
-          "precision": 0.4554,
-          "recall": 0.6013,
-          "f1": 0.5183,
+          "accuracy": 0.8275,
+          "precision": 0.4559,
+          "recall": 0.8105,
+          "f1": 0.5835,
           "confusion_matrix": [
             [
-              763,
-              110
+              725,
+              148
             ],
             [
-              61,
-              92
+              29,
+              124
             ]
           ]
         }
       }
     },
     "random_forest": {
-      "cv_5fold_train80_roc_auc_mean": 0.6725,
-      "cv_5fold_train80_roc_auc_std": 0.0576,
+      "cv_5fold_train80_roc_auc_mean": 0.6695,
+      "cv_5fold_train80_roc_auc_std": 0.0506,
       "internal_test_20pct": {
         "num_records": 120,
         "delayed_count": 48,
         "delayed_ratio": 0.4,
-        "roc_auc": 0.7931,
-        "pr_auc": 0.7461,
-        "mean_predicted_prob": 0.4187,
+        "roc_auc": 0.7914,
+        "pr_auc": 0.7396,
+        "mean_predicted_prob": 0.4255,
         "threshold_0_50": {
           "threshold": 0.5,
-          "accuracy": 0.725,
-          "precision": 0.6829,
-          "recall": 0.5833,
-          "f1": 0.6292,
+          "accuracy": 0.7333,
+          "precision": 0.6739,
+          "recall": 0.6458,
+          "f1": 0.6596,
           "confusion_matrix": [
             [
-              59,
-              13
+              57,
+              15
             ],
             [
-              20,
-              28
+              17,
+              31
             ]
           ]
         },
         "threshold_0_35": {
           "threshold": 0.35,
           "accuracy": 0.6917,
-          "precision": 0.5797,
-          "recall": 0.8333,
-          "f1": 0.6838,
+          "precision": 0.5775,
+          "recall": 0.8542,
+          "f1": 0.6891,
           "confusion_matrix": [
             [
-              43,
-              29
+              42,
+              30
             ],
             [
-              8,
-              40
+              7,
+              41
             ]
           ]
         }
@@ -178,40 +179,40 @@
         "num_records": 1026,
         "delayed_count": 153,
         "delayed_ratio": 0.1491,
-        "roc_auc": 0.7644,
-        "pr_auc": 0.3902,
-        "mean_predicted_prob": 0.3134,
+        "roc_auc": 0.8376,
+        "pr_auc": 0.4163,
+        "mean_predicted_prob": 0.343,
         "threshold_0_50": {
           "threshold": 0.5,
           "accuracy": 0.8363,
-          "precision": 0.4211,
-          "recall": 0.2614,
-          "f1": 0.3226,
+          "precision": 0.449,
+          "recall": 0.4314,
+          "f1": 0.44,
           "confusion_matrix": [
             [
-              818,
-              55
+              792,
+              81
             ],
             [
-              113,
-              40
+              87,
+              66
             ]
           ]
         },
         "threshold_0_35": {
           "threshold": 0.35,
-          "accuracy": 0.7856,
-          "precision": 0.3833,
-          "recall": 0.719,
-          "f1": 0.5,
+          "accuracy": 0.7622,
+          "precision": 0.3696,
+          "recall": 0.8431,
+          "f1": 0.5139,
           "confusion_matrix": [
             [
-              696,
-              177
+              653,
+              220
             ],
             [
-              43,
-              110
+              24,
+              129
             ]
           ]
         }

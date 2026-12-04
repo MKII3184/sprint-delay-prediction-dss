@@ -1,11 +1,16 @@
 <!DOCTYPE html>
+<!-- Giao diện Web Dashboard tương tác cho Hệ thống Hỗ trợ Ra quyết định (DSS) dự báo trễ hạn Sprint -->
 <html lang="vi">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <!-- Biểu tượng rỗng dạng data-URI giúp trình duyệt không gửi yêu cầu GET /favicon.ico gây lỗi 404 -->
   <link rel="icon" href="data:," />
-  <title>DSS Dự Báo Trễ Hạn Sprint & Điều Phối Nguồn Lực</title>
+  <title>DSS Dự Báo Trễ Hạn Sprint &amp; Điều Phối Nguồn Lực</title>
+
+  <!-- Bảng kiểu CSS đồng bộ bộ nhận diện xanh-xám của slide thuyết trình -->
   <style>
+    /* Biến màu dùng chung toàn trang */
     :root {
       --bg: #f8fafc;
       --card: #ffffff;
@@ -32,6 +37,8 @@
       color: var(--text);
       line-height: 1.45;
     }
+
+    /* Thanh tiêu đề cố định phía trên cùng */
     .topbar {
       background: #ffffff;
       border-bottom: 1px solid var(--border);
@@ -52,11 +59,7 @@
       color: var(--primary);
       text-transform: uppercase;
     }
-    .brand-title {
-      font-size: 20px;
-      font-weight: 700;
-      margin: 2px 0 0;
-    }
+    .brand-title { font-size: 20px; font-weight: 700; margin: 2px 0 0; }
     .badge {
       background: var(--pill-blue);
       border: 1px solid var(--blue-border);
@@ -66,6 +69,8 @@
       font-size: 12px;
       font-weight: 600;
     }
+
+    /* Thanh điều hướng chuyển 3 Tab chính */
     .nav-tabs {
       display: flex;
       gap: 8px;
@@ -89,13 +94,13 @@
       color: #fff;
       border-color: var(--primary);
     }
-    .container {
-      max-width: 1360px;
-      margin: 0 auto;
-      padding: 16px 28px 40px;
-    }
+
+    /* Khung nội dung chính và điều khiển hiển thị tab */
+    .container { max-width: 1360px; margin: 0 auto; padding: 16px 28px 40px; }
     .panel { display: none; }
     .panel.active { display: block; }
+
+    /* Thanh chọn mô hình và thanh trượt ngưỡng rủi ro */
     .control-bar {
       background: var(--card);
       border: 1px solid var(--blue-border);
@@ -108,18 +113,8 @@
       gap: 18px;
       margin-bottom: 16px;
     }
-    .control-group {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      flex-wrap: wrap;
-    }
-    .control-label {
-      font-size: 12px;
-      font-weight: 700;
-      color: var(--primary-dark);
-      text-transform: uppercase;
-    }
+    .control-group { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .control-label { font-size: 12px; font-weight: 700; color: var(--primary-dark); text-transform: uppercase; }
     select, input[type="text"], input[type="number"] {
       padding: 7px 11px;
       border: 1px solid #cbd5e1;
@@ -128,11 +123,7 @@
       background: #fff;
       color: var(--text);
     }
-    input[type="range"] {
-      width: 210px;
-      accent-color: var(--primary);
-      cursor: pointer;
-    }
+    input[type="range"] { width: 210px; accent-color: var(--primary); cursor: pointer; }
     .preset-btn {
       border: 1px solid var(--blue-border);
       background: var(--soft-blue);
@@ -144,68 +135,24 @@
       cursor: pointer;
     }
     .preset-btn:hover { background: #e0f2fe; }
-    .kpi-grid {
-      display: grid;
-      grid-template-columns: repeat(5, minmax(0, 1fr));
-      gap: 12px;
-      margin-bottom: 16px;
-    }
-    .kpi-card {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 14px 16px;
-    }
-    .kpi-card.highlight {
-      background: var(--soft-blue);
-      border-color: var(--blue-border);
-    }
-    .kpi-label {
-      font-size: 11px;
-      font-weight: 700;
-      color: var(--muted);
-      text-transform: uppercase;
-    }
-    .kpi-val {
-      font-size: 24px;
-      font-weight: 700;
-      margin-top: 4px;
-      color: var(--text);
-    }
+
+    /* Lưới 5 thẻ KPI tổng quan */
+    .kpi-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+    .kpi-card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; }
+    .kpi-card.highlight { background: var(--soft-blue); border-color: var(--blue-border); }
+    .kpi-label { font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; }
+    .kpi-val { font-size: 24px; font-weight: 700; margin-top: 4px; color: var(--text); }
     .kpi-card.highlight .kpi-val { color: var(--primary-dark); }
     .kpi-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
-    .grid-2 {
-      display: grid;
-      grid-template-columns: 1.25fr 1fr;
-      gap: 16px;
-      margin-bottom: 16px;
-    }
-    .card {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 18px 20px;
-    }
-    .card-title {
-      font-size: 15px;
-      font-weight: 700;
-      margin: 0 0 12px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-    }
-    .tier-grid {
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 12px;
-    }
-    .tier-box {
-      border-radius: 12px;
-      padding: 14px;
-      border: 1px solid var(--border);
-      cursor: pointer;
-      transition: transform 0.12s ease, box-shadow 0.12s ease;
-    }
+
+    /* Bố cục 2 cột và thẻ chứa chung */
+    .grid-2 { display: grid; grid-template-columns: 1.25fr 1fr; gap: 16px; margin-bottom: 16px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 18px 20px; }
+    .card-title { font-size: 15px; font-weight: 700; margin: 0 0 12px; display: flex; justify-content: space-between; align-items: center; }
+
+    /* 3 thẻ Ma trận hành động Cấp độ 1 / 2 / 3 */
+    .tier-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+    .tier-box { border-radius: 12px; padding: 14px; border: 1px solid var(--border); cursor: pointer; transition: transform 0.12s ease, box-shadow 0.12s ease; }
     .tier-box:hover { transform: translateY(-1px); box-shadow: 0 4px 12px rgba(15,23,42,0.06); }
     .tier-box.l1 { background: var(--danger-bg); border-color: #fecaca; }
     .tier-box.l2 { background: var(--warn-bg); border-color: #fde68a; }
@@ -216,113 +163,44 @@
     .l3 .tier-tag { color: var(--ok); }
     .tier-count { font-size: 26px; font-weight: 700; margin: 4px 0; }
     .tier-desc { font-size: 12px; color: var(--muted); }
-    .cm-grid {
-      display: grid;
-      grid-template-columns: repeat(2, 1fr);
-      gap: 8px;
-      margin-bottom: 12px;
-    }
-    .cm-cell {
-      border-radius: 10px;
-      padding: 10px 12px;
-      border: 1px solid var(--border);
-      background: #f8fafc;
-    }
+
+    /* Ma trận nhầm lẫn (Confusion Matrix 2x2) */
+    .cm-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 12px; }
+    .cm-cell { border-radius: 10px; padding: 10px 12px; border: 1px solid var(--border); background: #f8fafc; }
     .cm-cell strong { font-size: 19px; display: block; }
     .cm-cell span { font-size: 11px; color: var(--muted); }
-    .filters-row {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 10px;
-      margin-bottom: 12px;
-      align-items: center;
-    }
-    table {
-      width: 100%;
-      border-collapse: collapse;
-      font-size: 13px;
-    }
-    th, td {
-      padding: 9px 10px;
-      border-bottom: 1px solid var(--border);
-      text-align: left;
-    }
-    th {
-      font-size: 11px;
-      text-transform: uppercase;
-      color: var(--muted);
-      background: #f8fafc;
-    }
-    tr.clickable-row:hover {
-      background: var(--soft-blue);
-      cursor: pointer;
-    }
-    .pill {
-      display: inline-block;
-      padding: 3px 8px;
-      border-radius: 999px;
-      font-size: 11px;
-      font-weight: 700;
-    }
+
+    /* Bộ lọc và bảng danh sách task */
+    .filters-row { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; align-items: center; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { padding: 9px 10px; border-bottom: 1px solid var(--border); text-align: left; }
+    th { font-size: 11px; text-transform: uppercase; color: var(--muted); background: #f8fafc; }
+    tr.clickable-row:hover { background: var(--soft-blue); cursor: pointer; }
+    .pill { display: inline-block; padding: 3px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; }
     .pill.l1 { background: #fee2e2; color: #b91c1c; }
     .pill.l2 { background: #fef3c7; color: #b45309; }
     .pill.l3 { background: #d1fae5; color: #047857; }
     .pill.delayed { background: #fee2e2; color: #991b1b; }
     .pill.ontime { background: #e2e8f0; color: #334155; }
-    .sim-grid {
-      display: grid;
-      grid-template-columns: 1.1fr 1fr;
-      gap: 18px;
-    }
-    .form-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 12px;
-    }
+
+    /* Giao diện bộ mô phỏng What-If */
+    .sim-grid { display: grid; grid-template-columns: 1.1fr 1fr; gap: 18px; }
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
     .form-field { display: flex; flex-direction: column; gap: 4px; }
     .form-field.full { grid-column: 1 / -1; }
     .form-field label { font-size: 12px; font-weight: 600; color: var(--muted); }
-    .btn-primary {
-      background: var(--primary);
-      color: #fff;
-      border: none;
-      padding: 10px 16px;
-      border-radius: 10px;
-      font-weight: 700;
-      font-size: 13px;
-      cursor: pointer;
-    }
+    .btn-primary { background: var(--primary); color: #fff; border: none; padding: 10px 16px; border-radius: 10px; font-weight: 700; font-size: 13px; cursor: pointer; }
     .btn-primary:hover { background: var(--primary-dark); }
-    .prob-bar-wrap {
-      background: #e2e8f0;
-      border-radius: 999px;
-      height: 14px;
-      overflow: hidden;
-      margin: 6px 0 10px;
-    }
-    .prob-bar-fill {
-      height: 100%;
-      background: var(--primary);
-      transition: width 0.25s ease;
-    }
-    .pager {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-top: 12px;
-      font-size: 12px;
-      color: var(--muted);
-    }
-    .bar-row {
-      display: grid;
-      grid-template-columns: 155px 1fr 56px;
-      align-items: center;
-      gap: 10px;
-      margin-bottom: 8px;
-      font-size: 13px;
-    }
+    .prob-bar-wrap { background: #e2e8f0; border-radius: 999px; height: 14px; overflow: hidden; margin: 6px 0 10px; }
+    .prob-bar-fill { height: 100%; background: var(--primary); transition: width 0.25s ease; }
+
+    /* Thanh phân trang và thanh ngang MDI */
+    .pager { display: flex; justify-content: space-between; align-items: center; margin-top: 12px; font-size: 12px; color: var(--muted); }
+    .bar-row { display: grid; grid-template-columns: 155px 1fr 56px; align-items: center; gap: 10px; margin-bottom: 8px; font-size: 13px; }
     .bar-track { background: #e0f2fe; border-radius: 999px; height: 10px; overflow: hidden; }
     .bar-fill { background: var(--primary); height: 100%; border-radius: 999px; }
+
+    /* Tự co giãn giao diện khi mở trên màn hình nhỏ */
     @media (max-width: 980px) {
       .kpi-grid { grid-template-columns: repeat(2, 1fr); }
       .grid-2, .sim-grid, .tier-grid { grid-template-columns: 1fr; }
@@ -330,6 +208,7 @@
   </style>
 </head>
 <body>
+  <!-- Phần 1: Thanh tiêu đề và tóm tắt cỡ mẫu dữ liệu -->
   <header class="topbar">
     <div>
       <div class="brand-eyebrow">Khoa học Dữ liệu • Decision Support System (DSS)</div>
@@ -338,6 +217,7 @@
     <div class="badge" id="datasetBadge">Đang tải dữ liệu...</div>
   </header>
 
+  <!-- Phần 2: Các nút chuyển Tab -->
   <nav class="nav-tabs">
     <button class="tab-btn active" onclick="switchTab('sprint', this)">1. Điều Phối Tiến Độ Sprint</button>
     <button class="tab-btn" onclick="switchTab('simulator', this)">2. Mô Phỏng What-If (Live AI)</button>
@@ -345,14 +225,15 @@
   </nav>
 
   <main class="container">
-    <!-- TAB 1: SPRINT OPERATIONS -->
+    <!-- TAB 1: ĐIỀU PHỐI TIẾN ĐỘ SPRINT -->
     <section id="tab-sprint" class="panel active">
+      <!-- Bộ điều khiển chọn mô hình và thanh trượt ngưỡng rủi ro -->
       <div class="control-bar">
         <div class="control-group">
           <span class="control-label">Mô hình dự báo:</span>
           <select id="modelSelect" onchange="recomputeDashboard()">
             <option value="rf">Random Forest (Lõi DSS • Recall cao)</option>
-            <option value="lr">Logistic Regression (Baseline • AUC 0.869)</option>
+            <option value="lr">Logistic Regression (Cơ sở • AUC 0.866)</option>
           </select>
         </div>
         <div class="control-group">
@@ -363,6 +244,7 @@
         </div>
       </div>
 
+      <!-- 5 thẻ chỉ số KPI cập nhật tức thời khi kéo ngưỡng -->
       <div class="kpi-grid">
         <div class="kpi-card">
           <div class="kpi-label">Tổng Task Mới</div>
@@ -391,6 +273,7 @@
         </div>
       </div>
 
+      <!-- Hàng 2: Ma trận hành động 3 cấp độ & Ma trận nhầm lẫn + Đồ thị đánh đổi ngưỡng -->
       <div class="grid-2">
         <div class="card">
           <div class="card-title">
@@ -401,17 +284,17 @@
             <div class="tier-box l1" onclick="filterByTier('level1')">
               <div class="tier-tag">Cấp độ 1 • Khẩn cấp</div>
               <div class="tier-count" id="tier1Count">-</div>
-              <div class="tier-desc">Xác suất trễ ≥ ngưỡng + Task lớn/phức tạp → Ghép đôi Senior hoặc san sẻ việc ngay.</div>
+              <div class="tier-desc">Xác suất ≥ ngưỡng + Task phức tạp (Blocker/Critical, ≥2 module hoặc mô tả ≥1.200 ký tự) → Ghép đôi Senior.</div>
             </div>
             <div class="tier-box l2" onclick="filterByTier('level2')">
               <div class="tier-tag">Cấp độ 2 • Cân nhắc</div>
               <div class="tier-count" id="tier2Count">-</div>
-              <div class="tier-desc">Xác suất trễ ≥ ngưỡng + Task phụ → Cắt giảm phạm vi / dời Sprint kế tiếp.</div>
+              <div class="tier-desc">Xác suất ≥ ngưỡng + Task mức thường/nhỏ → Cắt giảm phạm vi phụ hoặc dời Sprint kế tiếp.</div>
             </div>
             <div class="tier-box l3" onclick="filterByTier('level3')">
               <div class="tier-tag">Cấp độ 3 • An toàn</div>
               <div class="tier-count" id="tier3Count">-</div>
-              <div class="tier-desc">Xác suất trễ &lt; ngưỡng → Duy trì phân công ban đầu, theo dõi tự động.</div>
+              <div class="tier-desc">Xác suất &lt; ngưỡng → Duy trì phân công ban đầu, theo dõi định kỳ tự động.</div>
             </div>
           </div>
         </div>
@@ -428,9 +311,10 @@
         </div>
       </div>
 
+      <!-- Bảng danh sách chi tiết 1.026 task kiểm thử ngoài thời gian -->
       <div class="card">
         <div class="card-title">
-          <span>Danh Sách Task Kiểm Thử (26/10/2026 – 04/12/2026)</span>
+          <span>Danh Sách Task Kiểm Thử Thực Tế (26/10/2026 – 04/12/2026)</span>
           <span style="font-size:12px;color:var(--muted);font-weight:400;">Mẹo: Bấm vào 1 dòng bất kỳ để mở trong Bộ Mô Phỏng What-If</span>
         </div>
         <div class="filters-row">
@@ -456,7 +340,7 @@
                 <th>Mã Task</th>
                 <th>Tiêu Đề</th>
                 <th>Loại / Ưu Tiên</th>
-                <th>Phụ Trách (Workload)</th>
+                <th>Phụ Trách (Exp Tập Train)</th>
                 <th>Xác Suất Trễ</th>
                 <th>Khuyến Nghị DSS</th>
                 <th>Thực Tế</th>
@@ -475,14 +359,14 @@
       </div>
     </section>
 
-    <!-- TAB 2: WHAT-IF SIMULATOR -->
+    <!-- TAB 2: BỘ MÔ PHỎNG WHAT-IF GỌI LIVE .JOBLIB MODEL -->
     <section id="tab-simulator" class="panel">
       <div class="sim-grid">
         <div class="card">
           <div class="card-title"><span>Nhập / Chỉnh Sửa Thông Số Task Để Mô Phỏng Trực Tiếp</span></div>
           <div class="form-grid">
             <div class="form-field full">
-              <label>Tiêu đề task (tự động trích xuất `title_len` &amp; 10 cờ từ khóa `kw_*`)</label>
+              <label>Tiêu đề task (tự động trích xuất `title_len` &amp; 10 cờ từ khóa `kw_*` theo biên từ)</label>
               <input type="text" id="simTitle" value="Fix memory leak and error handling in SQL streaming join" oninput="runSimulation()" />
             </div>
             <div class="form-field">
@@ -505,19 +389,19 @@
               </select>
             </div>
             <div class="form-field">
-              <label>Tải trọng nhân sự (`assignee_workload`: <strong id="simWlLabel">28</strong> task)</label>
-              <input type="range" id="simWorkload" min="1" max="60" value="28" oninput="document.getElementById('simWlLabel').textContent=this.value; runSimulation()" style="width:100%;" />
+              <label>Tần suất/kinh nghiệm người làm (`assignee_workload`: <strong id="simWlLabel">2</strong> task ở tập train)</label>
+              <input type="range" id="simWorkload" min="1" max="40" value="2" oninput="document.getElementById('simWlLabel').textContent=this.value; runSimulation()" style="width:100%;" />
             </div>
             <div class="form-field">
-              <label>Độ dài mô tả (`body_len`: <strong id="simBodyLabel">1200</strong> ký tự)</label>
-              <input type="range" id="simBodyLen" min="0" max="5000" step="50" value="1200" oninput="document.getElementById('simBodyLabel').textContent=this.value; runSimulation()" style="width:100%;" />
+              <label>Độ dài mô tả (`body_len`: <strong id="simBodyLabel">1600</strong> ký tự)</label>
+              <input type="range" id="simBodyLen" min="0" max="5000" step="50" value="1600" oninput="document.getElementById('simBodyLabel').textContent=this.value; runSimulation()" style="width:100%;" />
             </div>
             <div class="form-field">
               <label>Số module liên quan (`num_components`)</label>
               <input type="number" id="simComponents" min="1" max="10" value="2" onchange="runSimulation()" />
             </div>
             <div class="form-field">
-              <label>Số bình luận (`num_comments`)</label>
+              <label>Số bình luận giữa Sprint (`num_comments`)</label>
               <input type="number" id="simComments" min="0" max="20" value="2" onchange="runSimulation()" />
             </div>
             <div class="form-field">
@@ -540,7 +424,7 @@
           <div style="margin-top:14px;display:flex;gap:10px;flex-wrap:wrap;">
             <button class="btn-primary" onclick="runSimulation()">Chạy Dự Báo AI</button>
             <button class="preset-btn" onclick="loadSampleDelayedTask()">Nạp 1 ca trễ thực tế</button>
-            <button class="preset-btn" onclick="applyReallocationToForm()">Áp dụng giảm tải nhân sự (-50%)</button>
+            <button class="preset-btn" onclick="applyInterventionToForm()">Áp dụng ghép đôi Senior &amp; tách 1 module</button>
           </div>
         </div>
 
@@ -567,14 +451,14 @@
           </div>
 
           <div class="card" style="margin-top:14px;background:var(--soft-blue);border-color:var(--blue-border);">
-            <div style="font-size:12px;font-weight:700;color:var(--primary-dark);text-transform:uppercase;">Kịch Bản Đề Xuất: Tái Phân Bổ Nguồn Lực</div>
+            <div style="font-size:12px;font-weight:700;color:var(--primary-dark);text-transform:uppercase;">Kịch Bản Đề Xuất: Ghép Đôi Core Maintainer &amp; Tách Phạm Vi</div>
             <div id="simReallocText" style="font-size:13px;margin-top:6px;">-</div>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- TAB 3: EDA & CORE MODEL COMPARISON -->
+    <!-- TAB 3: PHÂN TÍCH MÔ TẢ EDA & SO SÁNH 2 MÔ HÌNH LÕI -->
     <section id="tab-analytics" class="panel">
       <div class="grid-2">
         <div class="card">
@@ -596,7 +480,7 @@
           </div>
         </div>
         <div class="card">
-          <div class="card-title"><span>Top 8 Đặc Trưng Quan Trọng (Random Forest MDI)</span></div>
+          <div class="card-title"><span>Top 8 Đặc Trưng Quan Trọng (Random Forest MDI — Train 80%)</span></div>
           <div id="mdiBars"></div>
         </div>
       </div>
@@ -624,13 +508,19 @@
     </section>
   </main>
 
+  <!-- Script xử lý tương tác client-side và gọi REST API tới Flask backend -->
   <script>
-    let DATA = null;
-    let FILTERED_TASKS = [];
-    let CURRENT_PAGE = 1;
-    const PAGE_SIZE = 15;
-    let LAST_REALLOC_WL = 5;
+    let DATA = null;            // Lưu toàn bộ JSON trả về từ GET /api/overview
+    let FILTERED_TASKS = [];    // Danh sách task sau khi áp dụng ô tìm kiếm và 4 bộ lọc
+    let CURRENT_PAGE = 1;       // Trang hiện tại của bảng phân trang
+    const PAGE_SIZE = 15;       // Số dòng hiển thị mỗi trang
+    let LAST_TARGET_WL = 25;    // Giá trị kinh nghiệm/workload mục tiêu từ gợi ý ghép đôi Senior
 
+    /**
+     * Chuyển đổi tab hiển thị giữa 3 màn hình chức năng.
+     * @param {string} name - Tên tab ('sprint', 'simulator', 'analytics').
+     * @param {HTMLElement} btn - Nút tab được bấm để gắn lớp CSS 'active'.
+     */
     function switchTab(name, btn) {
       document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
       document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
@@ -638,34 +528,46 @@
       btn.classList.add('active');
     }
 
+    /**
+     * Xác định cấp độ hành động DSS (Cấp 1 / Cấp 2 / Cấp 3) khớp 100% logic phía Python backend.
+     * @param {Object} task - Đối tượng task trong `DATA.tasks`.
+     * @param {number} prob - Xác suất dự đoán trễ hạn của mô hình đang chọn.
+     * @param {number} threshold - Ngưỡng cắt cảnh báo đang kéo trên thanh trượt.
+     * @returns {string} 'level1' | 'level2' | 'level3'
+     */
     function getTier(task, prob, threshold) {
       if (prob < threshold) return 'level3';
-      const isMajor = ['Blocker', 'Critical', 'Major'].includes(task.priority) || (task.num_components >= 2) || (task.body_len >= 800);
+      const isMajor = ['Blocker', 'Critical'].includes(task.priority) || (task.num_components >= 2) || (task.body_len >= 1200);
       return isMajor ? 'level1' : 'level2';
     }
 
+    /** Trả về thẻ HTML badge màu tương ứng với từng cấp độ rủi ro. */
     function tierPill(tier) {
       if (tier === 'level1') return '<span class="pill l1">Cấp 1 • Khẩn cấp</span>';
       if (tier === 'level2') return '<span class="pill l2">Cấp 2 • Cân nhắc</span>';
       return '<span class="pill l3">Cấp 3 • An toàn</span>';
     }
 
+    /** Cập nhật thanh trượt khi bấm các nút preset 0.35 hoặc 0.50. */
     function setThreshold(val) {
       document.getElementById('thresholdSlider').value = val;
       onThresholdChange(val);
     }
 
+    /** Xử lý sự kiện kéo thanh trượt ngưỡng: cập nhật chữ số, KPI bảng và gọi lại Simulator. */
     function onThresholdChange(val) {
       document.getElementById('thresholdVal').textContent = parseFloat(val).toFixed(2);
       recomputeDashboard();
       runSimulation();
     }
 
+    /** Lọc nhanh bảng task theo cấp độ khi bấm vào thẻ Cấp 1 / 2 / 3. */
     function filterByTier(tier) {
       document.getElementById('tierFilter').value = tier;
       applyFilters();
     }
 
+    /** Tính lại toàn bộ KPI, Confusion Matrix, số lượng Cấp 1/2/3 và biểu đồ đánh đổi ngưỡng trên Tab 1. */
     function recomputeDashboard() {
       if (!DATA) return;
       const model = document.getElementById('modelSelect').value;
@@ -674,6 +576,7 @@
       let tp = 0, fp = 0, fn = 0, tn = 0;
       let l1 = 0, l2 = 0, l3 = 0;
 
+      // Quét toàn bộ 1.026 task để đếm TP/FP/FN/TN và phân bổ 3 cấp độ hành động
       DATA.tasks.forEach(t => {
         const prob = model === 'rf' ? t.rf_prob : t.lr_prob;
         const pred = prob >= th ? 1 : 0;
@@ -698,6 +601,7 @@
       const prec = flagged ? (tp / flagged * 100) : 0;
       const acc = total ? ((tp + tn) / total * 100) : 0;
 
+      // Đẩy các giá trị tính được lên 5 thẻ KPI và Ma trận nhầm lẫn
       document.getElementById('kpiTotal').textContent = total.toLocaleString();
       document.getElementById('kpiActualDelayed').textContent = `Thực tế trễ: ${actualPos} (${(actualPos/total*100).toFixed(1)}%)`;
       document.getElementById('kpiFlagged').textContent = flagged;
@@ -721,6 +625,7 @@
       applyFilters();
     }
 
+    /** Vẽ biểu đồ SVG biểu diễn sự đánh đổi giữa Recall và Precision khi thay đổi ngưỡng từ 0.15 đến 0.75. */
     function drawTradeoffChart(model, currentTh) {
       const svg = document.getElementById('tradeoffSvg');
       const W = 420, H = 95, padL = 28, padR = 12, padT = 10, padB = 18;
@@ -753,6 +658,7 @@
       `;
     }
 
+    /** Lọc và sắp xếp danh sách task giảm dần theo xác suất trễ hạn. */
     function applyFilters() {
       const q = document.getElementById('searchInput').value.trim().toLowerCase();
       const tf = document.getElementById('typeFilter').value;
@@ -773,6 +679,7 @@
       renderTable();
     }
 
+    /** Hiển thị 15 dòng task của trang hiện tại vào bảng HTML. */
     function renderTable() {
       const tbody = document.getElementById('tasksTbody');
       const totalPages = Math.max(1, Math.ceil(FILTERED_TASKS.length / PAGE_SIZE));
@@ -795,23 +702,26 @@
       document.getElementById('pagerInfo').textContent = `Hiển thị ${slice.length} / ${FILTERED_TASKS.length} task (Trang ${CURRENT_PAGE}/${totalPages})`;
     }
 
+    /** Chuyển trang trước/sau trên bảng danh sách task. */
     function changePage(delta) {
       const totalPages = Math.max(1, Math.ceil(FILTERED_TASKS.length / PAGE_SIZE));
       CURRENT_PAGE = Math.min(totalPages, Math.max(1, CURRENT_PAGE + delta));
       renderTable();
     }
 
+    /** Chống lỗi XSS bằng cách escape các ký tự đặc biệt HTML trong tiêu đề hoặc tên người dùng. */
     function escapeHtml(s) {
       return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
     }
 
+    /** Đổ thông số của 1 task được bấm từ bảng Tab 1 vào form Mô phỏng What-If (Tab 2). */
     function loadTaskToSimulator(taskKey) {
       const t = DATA.tasks.find(x => x.task_key === taskKey);
       if (!t) return;
       document.getElementById('simTitle').value = t.title;
       document.getElementById('simType').value = ['Bug','Improvement','New Feature','Task'].includes(t.issue_type) ? t.issue_type : 'Bug';
       document.getElementById('simPriority').value = ['Blocker','Critical','Major','Minor','Trivial'].includes(t.priority) ? t.priority : 'Major';
-      const wl = Math.min(60, Math.max(1, t.assignee_workload || 15));
+      const wl = Math.min(40, Math.max(1, t.assignee_workload || 1));
       document.getElementById('simWorkload').value = wl;
       document.getElementById('simWlLabel').textContent = wl;
       const bl = Math.min(5000, Math.max(0, t.body_len || 0));
@@ -826,17 +736,21 @@
       runSimulation();
     }
 
+    /** Tìm một task thực tế bị trễ có xác suất dự đoán cao để trình diễn demo nhanh. */
     function loadSampleDelayedTask() {
-      const delayed = DATA.tasks.find(t => t.actual_is_delayed === 1 && t.rf_prob >= 0.45);
+      const delayed = DATA.tasks.find(t => t.actual_is_delayed === 1 && t.rf_prob >= 0.50);
       if (delayed) loadTaskToSimulator(delayed.task_key);
     }
 
-    function applyReallocationToForm() {
-      document.getElementById('simWorkload').value = LAST_REALLOC_WL;
-      document.getElementById('simWlLabel').textContent = LAST_REALLOC_WL;
+    /** Áp dụng kịch bản can thiệp DSS lên form: ghép đôi Core Maintainer (`workload=25`) và tách về 1 module. */
+    function applyInterventionToForm() {
+      document.getElementById('simWorkload').value = LAST_TARGET_WL;
+      document.getElementById('simWlLabel').textContent = LAST_TARGET_WL;
+      document.getElementById('simComponents').value = 1;
       runSimulation();
     }
 
+    /** Gọi API POST /api/simulate chạy trực tiếp 2 mô hình `.joblib` và cập nhật thanh xác suất trên Tab 2. */
     async function runSimulation() {
       const payload = {
         title: document.getElementById('simTitle').value,
@@ -858,6 +772,7 @@
       });
       const out = await res.json();
 
+      // Cập nhật thanh tiến trình xác suất của Random Forest & Logistic Regression
       document.getElementById('simRfProbText').textContent = `${(out.rf_prob * 100).toFixed(1)}%`;
       document.getElementById('simRfBar').style.width = `${(out.rf_prob * 100).toFixed(1)}%`;
       document.getElementById('simRfBar').style.background = out.rf_delayed ? '#dc2626' : '#059669';
@@ -865,20 +780,24 @@
       document.getElementById('simLrProbText').textContent = `${(out.lr_prob * 100).toFixed(1)}%`;
       document.getElementById('simLrBar').style.width = `${(out.lr_prob * 100).toFixed(1)}%`;
 
+      // Cập nhật hộp khuyến nghị hành động DSS
       const recBox = document.getElementById('simRecBox');
       recBox.className = 'tier-box ' + (out.recommendation.tier === 'level1' ? 'l1' : out.recommendation.tier === 'level2' ? 'l2' : 'l3');
       document.getElementById('simTierLabel').textContent = out.recommendation.tier_label;
       document.getElementById('simDecisionText').textContent = out.rf_delayed ? 'Cảnh báo: Nguy cơ trễ hạn (> 5 ngày)' : 'Dự báo: Đạt tiến độ Sprint';
       document.getElementById('simActionText').textContent = out.recommendation.action;
 
-      const sim = out.reallocation_simulation;
-      LAST_REALLOC_WL = sim.to_workload;
+      // Cập nhật kịch bản mô phỏng ghép đôi Core Maintainer & tách module
+      const sim = out.intervention_simulation;
+      LAST_TARGET_WL = sim.to_workload;
       document.getElementById('simReallocText').innerHTML =
-        `Nếu san sẻ tải trọng nhân sự từ <strong>${sim.from_workload}</strong> → <strong>${sim.to_workload} task</strong>: ` +
+        `Nếu ghép đôi Core Maintainer (kinh nghiệm từ <strong>${sim.from_workload}</strong> → <strong>${sim.to_workload}</strong>) ` +
+        `và tách phạm vi từ <strong>${sim.from_components}</strong> → <strong>${sim.to_components} module</strong>: ` +
         `Xác suất trễ RF thay đổi từ <strong>${(out.rf_prob*100).toFixed(1)}%</strong> thành <strong>${(sim.rf_prob_after*100).toFixed(1)}%</strong> ` +
         `(LR: ${(out.lr_prob*100).toFixed(1)}% → ${(sim.lr_prob_after*100).toFixed(1)}%).`;
     }
 
+    /** Đổ dữ liệu vào Tab 3: Bảng so sánh 2 mô hình lõi, Top 8 MDI và bảng thống kê mô tả EDA. */
     function renderAnalyticsTab() {
       const m = DATA.eval_metrics.models;
       const coreRows = [
@@ -923,6 +842,7 @@
       `).join('');
     }
 
+    /** Hàm khởi tạo ban đầu khi mở trang: gọi API GET /api/overview và dựng toàn bộ giao diện. */
     async function init() {
       const res = await fetch('/api/overview');
       DATA = await res.json();
@@ -931,6 +851,7 @@
       document.getElementById('datasetBadge').textContent =
         `Train 80%: ${sp.train_size} • Test 20%: ${sp.internal_test_size} • Thực tế mới: ${te.num_records}`;
 
+      // Tự động điền các lựa chọn cho dropdown Loại việc & Độ ưu tiên từ dữ liệu thực tế
       const types = [...new Set(DATA.tasks.map(t => t.issue_type))].sort();
       types.forEach(tp => document.getElementById('typeFilter').insertAdjacentHTML('beforeend', `<option value="${tp}">${tp}</option>`));
       ['Blocker','Critical','Major','Minor','Trivial'].forEach(p =>
@@ -941,6 +862,7 @@
       runSimulation();
     }
 
+    // Bắt đầu nạp dữ liệu ngay khi DOM sẵn sàng
     init();
   </script>
 </body>

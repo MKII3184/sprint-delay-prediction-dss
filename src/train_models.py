@@ -1,11 +1,15 @@
-"""Huấn luyện mô hình theo quy trình chuẩn 2 giai đoạn:
-1. Tách tập mẫu cũ (600 task, 24/07–26/10/2026, tỷ lệ 60% đúng hạn / 40% trễ hạn) theo tỷ lệ
-   80% Train (480 task) / 20% Test nội bộ (120 task) phân tầng (`stratify=y`).
-2. Sau khi đánh giá trên 20% Test nội bộ, đem các mô hình đã huấn luyện đi kiểm thử tiếp trên
-   tập dữ liệu thực tế mới cào từ Jira sau ngày 26/10/2026 (`data/raw/jira_tasks_after_oct26.csv`).
+"""Huấn luyện mô hình theo quy trình chuẩn 2 giai đoạn KHÔNG rò rỉ dữ liệu (Zero Data Leakage):
+1. Đọc tập mẫu cũ (600 task, 24/07–26/10/2026, tỷ lệ 60% đúng hạn / 40% trễ hạn), tách TRƯỚC theo
+   tỷ lệ 80% Train (480 task) / 20% Test nội bộ (120 task) phân tầng (`stratify=is_delayed`).
+2. Chỉ học từ điển `assignee_workload` (tần suất/kinh nghiệm đảm nhận task của mỗi nhân sự) từ
+   tập 80% Train (`train_raw`), sau đó ánh xạ sang 20% Test nội bộ và tập dữ liệu thực tế mới
+   (nhân sự chưa từng xuất hiện mặc định = 1). Cách làm này loại bỏ hoàn toàn rò rỉ train/test
+   và loại bỏ sự lệch thang đo theo kích thước batch (47 vs 573) khi test dữ liệu mới.
+3. Đánh giá 2 bước: Bước 1 trên 20% Test nội bộ (120 task) -> Bước 2 trên 1.026 task thực tế mới
+   sau ngày 26/10/2026 (`data/raw/jira_tasks_after_oct26.csv`).
 
 Đầu ra lưu vào `models/` và `reports/`:
-- `models/logistic_regression.joblib`, `models/random_forest.joblib`
+- `models/logistic_regression.joblib`, `models/random_forest.joblib`, `models/workload_map.json`
 - `reports/evaluation_metrics.json`: đầy đủ chỉ số trên cả 20% Test nội bộ và tập thực tế mới.
 - `reports/feature_importance.csv`, `reports/feature_importance.png`
 - `reports/roc_comparison.png`: biểu đồ ROC 2 khung (20% Test nội bộ vs Dữ liệu thực tế mới).
@@ -14,16 +18,16 @@
 
 from __future__ import annotations  # Hỗ trợ cú pháp type hints hiện đại
 
-import json  # Ghi báo cáo chỉ số đánh giá ra file JSON
+import json  # Ghi báo cáo chỉ số và từ điển workload ra file JSON
 from pathlib import Path  # Xử lý đường dẫn tệp đa nền tảng
 
-import joblib  # Lưu/tải mô hình scikit-learn
+import joblib  # Lưu/tải mô hình scikit-learn hiệu năng cao
 import matplotlib.pyplot as plt  # Vẽ đường cong ROC và độ quan trọng đặc trưng
-import pandas as pd  # Xử lý DataFrame
+import pandas as pd  # Thư viện xử lý bảng dữ liệu (DataFrame, Series)
 from sklearn.ensemble import RandomForestClassifier  # Mô hình Rừng ngẫu nhiên (phi tuyến)
 from sklearn.linear_model import LogisticRegression  # Mô hình Hồi quy Logistic (tuyến tính cơ sở)
 from sklearn.metrics import (
-    accuracy_score,           # Tỷ lệ dự đoán đúng tổng thể
+    accuracy_score,           # Tỷ lệ dự đoán đúng tổng thể: (TP + TN) / Tổng mẫu
     average_precision_score,  # Diện tích dưới đường cong Precision-Recall (PR-AUC)
     confusion_matrix,         # Ma trận nhầm lẫn [[TN, FP], [FN, TP]]
     f1_score,                 # Trung bình điều hòa giữa Precision và Recall
@@ -33,7 +37,7 @@ from sklearn.metrics import (
     roc_curve,                # Tọa độ (FPR, TPR) để vẽ đường cong ROC
 )
 from sklearn.model_selection import StratifiedKFold, cross_val_score, train_test_split  # Chia 80/20 phân tầng & 5-Fold CV
-from sklearn.pipeline import Pipeline  # Chuỗi chuẩn hóa + mô hình
+from sklearn.pipeline import Pipeline  # Gộp chuẩn hóa + mô hình thành 1 pipeline khép kín
 from sklearn.preprocessing import StandardScaler  # Chuẩn hóa Z-score cho Logistic Regression
 
 # Hỗ trợ chạy cả `python src/train_models.py` lẫn `python -m src.train_models`
@@ -43,22 +47,29 @@ except ImportError:
     from crawl_new_tasks import crawl_tasks_after_cutoff
 
 # --- ĐỊNH NGHĨA ĐƯỜNG DẪN THƯ MỤC VÀ TỆP ---
-BASE_DIR = Path(__file__).resolve().parent.parent
-OLD_RAW_PATH = BASE_DIR / "data" / "raw" / "jira_spark_tasks_sample_600.xlsx"
-OLD_PROCESSED_PATH = BASE_DIR / "data" / "processed" / "processed_tasks_dataset.csv"
-NEW_RAW_PATH = BASE_DIR / "data" / "raw" / "jira_tasks_after_oct26.csv"
-NEW_PROCESSED_PATH = BASE_DIR / "data" / "processed" / "processed_new_tasks_after_oct26.csv"
-MODELS_DIR = BASE_DIR / "models"
-REPORTS_DIR = BASE_DIR / "reports"
+BASE_DIR = Path(__file__).resolve().parent.parent                                           # Thư mục gốc project
+OLD_RAW_PATH = BASE_DIR / "data" / "raw" / "jira_spark_tasks_sample_600.xlsx"             # Dữ liệu thô tập mẫu cũ (600)
+NEW_RAW_PATH = BASE_DIR / "data" / "raw" / "jira_tasks_after_oct26.csv"                     # Dữ liệu thô tập mới (> 26/10)
+NEW_PROCESSED_PATH = BASE_DIR / "data" / "processed" / "processed_new_tasks_after_oct26.csv"  # Ma trận đặc trưng tập mới
+MODELS_DIR = BASE_DIR / "models"                                                            # Thư mục lưu mô hình `.joblib`
+REPORTS_DIR = BASE_DIR / "reports"                                                          # Thư mục lưu báo cáo & biểu đồ
 
 # --- THAM SỐ HUẤN LUYỆN & NGƯỠNG QUYẾT ĐỊNH ---
-RANDOM_STATE = 42          # Hạt giống ngẫu nhiên cố định để tái lập kết quả chia 80/20 và huấn luyện
+RANDOM_STATE = 42          # Hạt giống ngẫu nhiên cố định giúp tái lập kết quả chia 80/20 và huấn luyện
 TEST_SIZE = 0.20           # Tỷ lệ tách tập kiểm thử nội bộ: 20% (120 mẫu), giữ lại 80% (480 mẫu) để train
 DEFAULT_THRESHOLD = 0.50   # Ngưỡng phân loại mặc định
-DSS_THRESHOLD = 0.35       # Ngưỡng DSS ưu tiên Recall giảm bỏ sót trễ hạn
+DSS_THRESHOLD = 0.35       # Ngưỡng DSS hạ thấp để ưu tiên Recall, giảm bỏ sót rủi ro trễ hạn
 
+# Danh sách 10 từ khóa kỹ thuật trích xuất từ tiêu đề
 KEYWORDS = ["fix", "support", "add", "test", "fail", "error", "cleanup", "release", "doc", "sql"]
+# Thứ bậc ưu tiên (Ordinal Encoding) từ cao (5) xuống thấp (1)
 PRIORITY_RANK = {"Blocker": 5, "Critical": 4, "Major": 3, "Minor": 2, "Trivial": 1}
+# Danh sách cố định tên và thứ tự chính xác 24 cột đặc trưng đầu vào của mô hình
+FEATURE_COLUMNS = (
+    ["num_comments", "body_len", "num_components", "created_hour", "created_dayofweek", "is_created_weekend", "title_len", "title_word_count"]
+    + [f"kw_{kw}" for kw in KEYWORDS]
+    + ["assignee_workload", "priority_level", "type_Bug", "type_Improvement", "type_New Feature", "type_Task"]
+)
 
 
 def summarize_raw_dataset(df: pd.DataFrame, source_name: str) -> dict[str, object]:
@@ -71,8 +82,8 @@ def summarize_raw_dataset(df: pd.DataFrame, source_name: str) -> dict[str, objec
     Returns:
         dict[str, object]: Từ điển chứa tổng số dòng, khoảng thời gian min/max và tỷ lệ nhãn.
     """
-    created = pd.to_datetime(df["created_at"])
-    resolved = pd.to_datetime(df["resolved_at"])
+    created = pd.to_datetime(df["created_at"])   # Chuyển cột ngày tạo sang kiểu thời gian
+    resolved = pd.to_datetime(df["resolved_at"]) # Chuyển cột ngày đóng sang kiểu thời gian
     ratio = df["is_delayed"].value_counts(normalize=True).round(4).to_dict()
     counts = df["is_delayed"].value_counts().to_dict()
     return {
@@ -87,39 +98,59 @@ def summarize_raw_dataset(df: pd.DataFrame, source_name: str) -> dict[str, objec
     }
 
 
-def preprocess_raw_tasks(raw_df: pd.DataFrame, feature_columns: list[str]) -> tuple[pd.DataFrame, pd.Series]:
-    """Áp dụng cùng pipeline kỹ nghệ đặc trưng như `dataprocess.py` và căn chỉnh đúng 24 cột huấn luyện.
+def build_features(
+    raw_df: pd.DataFrame,
+    workload_map: dict[str, int] | None = None,
+) -> tuple[pd.DataFrame, pd.Series, dict[str, int]]:
+    """Biến đổi dữ liệu thô thành ma trận 24 đặc trưng số học mà KHÔNG gây rò rỉ giữa Train và Test.
 
     Args:
-        raw_df (pd.DataFrame): Dữ liệu thô cần chuyển đổi (VD: `jira_tasks_after_oct26.csv`).
-        feature_columns (list[str]): Thứ tự chính xác 24 cột đặc trưng của tập huấn luyện.
+        raw_df (pd.DataFrame): Dữ liệu thô (cần đủ `title`, `created_at`, `assignee`, `priority`, `issue_type`,
+            `num_comments`, `body_len`, `num_components`, `is_delayed`).
+        workload_map (dict[str, int] | None): Từ điển `{tên_nhân_sự: số_task}` học sẵn từ tập Train.
+            Nếu truyền `None` (khi xử lý tập Train), hàm tự đếm từ `raw_df` và trả về từ điển đó;
+            nếu đã có `workload_map` (khi xử lý Test 20% hoặc tập mới), chỉ ánh xạ từ từ điển của Train
+            và điền `1` cho nhân sự mới chưa gặp trong tập Train.
 
     Returns:
-        tuple[pd.DataFrame, pd.Series]: Ma trận đặc trưng `X_new` (24 cột) và chuỗi nhãn `y_new`.
+        tuple[pd.DataFrame, pd.Series, dict[str, int]]:
+            - `X`: Ma trận đặc trưng số học có đúng 24 cột theo thứ tự `FEATURE_COLUMNS`.
+            - `y`: Chuỗi nhãn thực tế `is_delayed` (0 hoặc 1).
+            - `workload_map`: Từ điển tần suất nhân sự đã sử dụng.
     """
-    df = raw_df.copy()
+    df = raw_df.copy()  # Tạo bản sao tránh sửa trực tiếp dữ liệu đầu vào
+
+    # 1. Trích xuất đặc trưng thời gian từ `created_at`
     df["created_at"] = pd.to_datetime(df["created_at"])
-    df["created_hour"] = df["created_at"].dt.hour
-    df["created_dayofweek"] = df["created_at"].dt.dayofweek
-    df["is_created_weekend"] = df["created_dayofweek"].isin([5, 6]).astype(int)
+    df["created_hour"] = df["created_at"].dt.hour                                # Giờ tạo trong ngày (0..23)
+    df["created_dayofweek"] = df["created_at"].dt.dayofweek                      # Thứ trong tuần (0=Thứ 2..6=CN)
+    df["is_created_weekend"] = df["created_dayofweek"].isin([5, 6]).astype(int)  # 1 nếu tạo vào Thứ 7 hoặc CN
 
+    # 2. Trích xuất đặc trưng văn bản từ `title`
     titles = df["title"].fillna("").astype(str)
-    df["title_len"] = titles.str.len()
-    df["title_word_count"] = titles.apply(lambda x: len(x.split()))
-    lower_titles = titles.str.lower()
+    df["title_len"] = titles.str.len()                               # Tổng số ký tự của tiêu đề
+    df["title_word_count"] = titles.apply(lambda x: len(x.split()))  # Tổng số từ trong tiêu đề
+    lower_titles = titles.str.lower()                                # Đưa về chữ thường để khớp từ khóa không phân biệt hoa/thường
     for kw in KEYWORDS:
-        df[f"kw_{kw}"] = lower_titles.str.contains(kw, regex=False).astype(int)
+        # Dùng `rf"\b{kw}"` (word boundary ở đầu từ) để không khớp nhầm từ con (VD: `add` trong `address`, `doc` trong `docker`)
+        df[f"kw_{kw}"] = lower_titles.str.contains(rf"\b{kw}", regex=True, na=False).astype(int)
 
+    # 3. Ánh xạ tải trọng / kinh nghiệm xử lý (`assignee_workload`) chỉ học từ tập Train
     assignees = df["assignee"].fillna("Unassigned")
-    workload_dict = assignees.value_counts().to_dict()
-    df["assignee_workload"] = assignees.map(workload_dict).astype(int)
+    if workload_map is None:
+        # Chỉ tính tần suất khi đang xử lý tập huấn luyện (`train_raw`)
+        workload_map = {str(k): int(v) for k, v in assignees.value_counts().to_dict().items()}
+    # Nhân sự mới chưa xuất hiện trong tập Train được gán giá trị mặc định = 1
+    df["assignee_workload"] = assignees.map(workload_map).fillna(1).astype(int)
 
+    # 4. Mã hóa mức ưu tiên (Ordinal) và loại task (One-Hot)
     df["priority_level"] = df["priority"].map(PRIORITY_RANK).fillna(3).astype(int)
     df = pd.get_dummies(df, columns=["issue_type"], prefix="type", dtype=int)
 
-    y_new = df["is_delayed"].astype(int)
-    X_new = df.reindex(columns=feature_columns, fill_value=0)
-    return X_new, y_new
+    # 5. Tách nhãn mục tiêu và căn chỉnh ma trận đặc trưng theo đúng 24 cột cố định
+    y = df["is_delayed"].astype(int)
+    X = df.reindex(columns=FEATURE_COLUMNS, fill_value=0)
+    return X, y, workload_map
 
 
 def evaluate_at_threshold(y_true: pd.Series, probs, threshold: float) -> dict[str, object]:
@@ -236,31 +267,36 @@ def save_plots(
 
 
 def main() -> None:
-    """Chạy quy trình: 80% Train / 20% Test nội bộ -> Đánh giá tiếp trên dữ liệu thực tế mới."""
+    """Chạy quy trình: tách 80/20 trước -> fit feature trên 80% Train -> đánh giá 20% nội bộ & 1.026 thực tế mới."""
     MODELS_DIR.mkdir(parents=True, exist_ok=True)
     REPORTS_DIR.mkdir(parents=True, exist_ok=True)
 
-    # 1. Đọc tập mẫu cũ (600 dòng) và tách 80% Train (480) / 20% Test nội bộ (120) phân tầng theo nhãn
-    old_df = pd.read_csv(OLD_PROCESSED_PATH)
-    X = old_df.drop(columns=["is_delayed"])
-    y = old_df["is_delayed"].astype(int)
-
-    X_train, X_test_holdout, y_train, y_test_holdout = train_test_split(
-        X,
-        y,
-        test_size=TEST_SIZE,       # Tách 20% làm tập kiểm thử nội bộ (120 dòng)
-        random_state=RANDOM_STATE, # Cố định hạt giống để kết quả tách lặp lại giống nhau
-        stratify=y,                # Giữ nguyên tỷ lệ 60% đúng hạn / 40% trễ hạn ở cả Train và Test
+    # 1. Đọc dữ liệu thô mẫu cũ (600 dòng) và tách 80% Train / 20% Test nội bộ TRƯỚC KHI tạo biến workload
+    old_raw_df = pd.read_excel(OLD_RAW_PATH)
+    train_raw_df, test20_raw_df = train_test_split(
+        old_raw_df,
+        test_size=TEST_SIZE,                    # Tách 20% (120 dòng) làm tập kiểm thử nội bộ
+        random_state=RANDOM_STATE,              # Cố định hạt giống để tái lập kết quả chia
+        stratify=old_raw_df["is_delayed"],      # Giữ đúng tỷ lệ 60% đúng hạn / 40% trễ hạn ở cả Train và Test
     )
 
-    # 2. Nạp tập dữ liệu thực tế mới sau ngày 26/10/2026
+    # Học từ điển `workload_map` CHỈ từ 80% tập Train (480 dòng), sau đó ánh xạ sang Test 20%
+    X_train, y_train, workload_map = build_features(train_raw_df, workload_map=None)
+    X_test_holdout, y_test_holdout, _ = build_features(test20_raw_df, workload_map=workload_map)
+
+    # Lưu từ điển `workload_map` sang `models/` để Dashboard và hệ thống suy luận dùng đúng cùng thang đo
+    with open(MODELS_DIR / "workload_map.json", "w", encoding="utf-8") as f:
+        json.dump(workload_map, f, ensure_ascii=False, indent=2)
+
+    # 2. Nạp tập dữ liệu thực tế mới sau ngày 26/10/2026 và ánh xạ bằng chính `workload_map` của tập Train 80%
     if NEW_RAW_PATH.exists():
         new_raw_df = pd.read_csv(NEW_RAW_PATH)
     else:
         new_raw_df = crawl_tasks_after_cutoff()
 
-    X_new, y_new = preprocess_raw_tasks(new_raw_df, X_train.columns.tolist())
+    X_new, y_new, _ = build_features(new_raw_df, workload_map=workload_map)
 
+    # Lưu ma trận đặc trưng đã xử lý của tập thực tế mới để phục vụ kiểm tra/đối chiếu
     processed_new_df = X_new.copy()
     processed_new_df.insert(3, "is_delayed", y_new)
     NEW_PROCESSED_PATH.parent.mkdir(parents=True, exist_ok=True)
@@ -268,10 +304,12 @@ def main() -> None:
 
     # 3. Khởi tạo 2 mô hình phân loại của hệ thống DSS
     models = {
+        # Mô hình 1: Logistic Regression kèm chuẩn hóa Z-score (`StandardScaler`) trong Pipeline (fit riêng trên tập Train)
         "logistic_regression": Pipeline([
             ("scaler", StandardScaler()),
             ("clf", LogisticRegression(max_iter=1000, random_state=RANDOM_STATE)),
         ]),
+        # Mô hình 2: Random Forest (300 cây quyết định Gini, giới hạn độ sâu max_depth=8 chống quá khớp)
         "random_forest": RandomForestClassifier(
             n_estimators=300,
             max_depth=8,
@@ -279,11 +317,7 @@ def main() -> None:
         ),
     }
 
-    old_meta = (
-        summarize_raw_dataset(pd.read_excel(OLD_RAW_PATH), OLD_RAW_PATH.name)
-        if OLD_RAW_PATH.exists()
-        else {"num_records": int(len(old_df))}
-    )
+    old_meta = summarize_raw_dataset(old_raw_df, OLD_RAW_PATH.name)
     new_meta = summarize_raw_dataset(new_raw_df, NEW_RAW_PATH.name)
 
     results: dict[str, object] = {
@@ -295,6 +329,7 @@ def main() -> None:
             "internal_test_ratio": 0.2,
             "stratified": True,
             "random_state": RANDOM_STATE,
+            "leak_free_workload_mapping": True,
         },
         "test_new_dataset": new_meta,
         "features_count": int(X_train.shape[1]),
@@ -324,7 +359,7 @@ def main() -> None:
             "new_real_data": evaluate_split(y_new, probs_new),
         }
 
-    # 5. Độ quan trọng đặc trưng (MDI) từ Random Forest
+    # 5. Độ quan trọng đặc trưng (Mean Decrease in Impurity - MDI) từ Random Forest
     rf_model: RandomForestClassifier = models["random_forest"]
     importances = pd.Series(rf_model.feature_importances_, index=X_train.columns).sort_values(ascending=False)
     imp_df = importances.reset_index()
@@ -332,11 +367,12 @@ def main() -> None:
     imp_df["importance_pct"] = (imp_df["importance"] * 100).round(2)
     imp_df.to_csv(REPORTS_DIR / "feature_importance.csv", index=False, encoding="utf-8-sig")
 
-    # 6. Lưu file dự đoán chi tiết cho từng task trên tập thực tế mới
+    # 6. Lưu file dự đoán chi tiết cho từng task trên tập thực tế mới (kèm `assignee_workload` đã ánh xạ sạch)
     pred_df = new_raw_df[
         ["task_key", "title", "issue_type", "priority", "assignee", "created_at", "duration_days", "is_delayed"]
     ].copy()
     pred_df = pred_df.rename(columns={"is_delayed": "actual_is_delayed"})
+    pred_df["assignee_workload"] = X_new["assignee_workload"].values
     pred_df["lr_prob"] = probs_new_map["logistic_regression"].round(4)
     pred_df["lr_pred_0_50"] = (probs_new_map["logistic_regression"] >= DEFAULT_THRESHOLD).astype(int)
     pred_df["lr_pred_0_35"] = (probs_new_map["logistic_regression"] >= DSS_THRESHOLD).astype(int)

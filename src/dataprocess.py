@@ -2,12 +2,17 @@
 
 Mục đích:
 - Đọc dữ liệu thô từ `data/raw/jira_spark_tasks_sample_600.xlsx` (600 task, tỷ lệ 60% đúng hạn / 40% trễ hạn).
-- Trích xuất 3 nhóm đặc trưng số học có sẵn tại thời điểm lập kế hoạch Sprint:
-  1. Đặc trưng thời gian (Temporal Features)
-  2. Đặc trưng văn bản từ tiêu đề (Text Features)
-  3. Tải trọng nhân sự & mã hóa biến phân loại (Assignee Workload, Ordinal & One-Hot Encoding)
-- Loại bỏ các cột thô và các biến gây rò rỉ dữ liệu (`resolved_at`, `duration_days`).
-- Xuất ma trận số học thuần túy ra `data/processed/processed_tasks_dataset.csv`.
+- Trích xuất 3 nhóm đặc trưng số học:
+  1. Đặc trưng thời gian (Temporal Features): `created_hour`, `created_dayofweek`, `is_created_weekend`.
+  2. Đặc trưng văn bản từ tiêu đề (Text Features): `title_len`, `title_word_count` và 10 cờ từ khóa `kw_*`
+     (dùng biên từ `\\b` để tránh khớp nhầm từ con như `add` trong `address` hay `doc` trong `docker`).
+  3. Tần suất đảm nhận task (`assignee_workload`) & mã hóa biến phân loại (Ordinal + One-Hot).
+- Loại bỏ các cột thô và các biến chứa thông tin tương lai (`resolved_at`, `duration_days`) để chống Data Leakage.
+- Xuất ma trận số học thuần túy ra `data/processed/processed_tasks_dataset.csv` phục vụ EDA và đối chiếu.
+
+Lưu ý học thuật:
+- Trong `src/train_models.py`, phép tách 80% Train / 20% Test được thực hiện TRƯỚC khi tính từ điển
+  `assignee_workload` (chỉ học từ 80% tập Train) để loại bỏ hoàn toàn rò rỉ dữ liệu giữa tập Train và Test.
 """
 
 from pathlib import Path  # Lớp xử lý đường dẫn tệp đa nền tảng (Windows/Linux/macOS)
@@ -37,25 +42,30 @@ df['created_dayofweek'] = df['created_at'].dt.dayofweek
 df['is_created_weekend'] = df['created_dayofweek'].isin([5, 6]).astype(int)
 
 # 3. Kỹ nghệ đặc trưng văn bản từ title (Text Features)
+# Chuẩn hóa cột `title`: thay giá trị thiếu (nếu có) bằng chuỗi rỗng và ép sang kiểu chuỗi `str`
+titles = df['title'].fillna('').astype(str)
 # Đếm tổng số ký tự của tiêu đề task (đo độ dài mô tả tóm tắt)
-df['title_len'] = df['title'].str.len()
-# Đếm tổng số từ trong tiêu đề: chuyển sang chuỗi `str(x)`, tách theo khoảng trắng `.split()` rồi lấy độ dài `len()`
-df['title_word_count'] = df['title'].apply(lambda x: len(str(x).split()))
+df['title_len'] = titles.str.len()
+# Đếm tổng số từ trong tiêu đề: tách theo khoảng trắng `.split()` rồi lấy độ dài `len()`
+df['title_word_count'] = titles.apply(lambda x: len(x.split()))
 
 # Danh sách 10 từ khóa kỹ thuật thường xuất hiện trong tiêu đề issue của Apache Spark
 keywords = ['fix', 'support', 'add', 'test', 'fail', 'error', 'cleanup', 'release', 'doc', 'sql']
+lower_titles = titles.str.lower()  # Đưa toàn bộ tiêu đề về chữ thường một lần để tìm kiếm không phân biệt hoa/thường
 for kw in keywords:
     # Tạo cột cờ nhị phân `kw_<từ_khóa>`:
-    # - `.str.lower()` đưa toàn bộ tiêu đề về chữ thường để tìm kiếm không phân biệt hoa/thường
-    # - `.str.contains(kw)` kiểm tra tiêu đề có chứa từ khóa `kw` hay không (trả về True/False)
-    # - `.astype(int)` ép True -> 1, False -> 0
-    df[f'kw_{kw}'] = df['title'].str.lower().str.contains(kw).astype(int)
+    # - `rf"\b{kw}"` kiểm tra biên từ ở đầu (word boundary) để tránh khớp sai từ khác (VD: "add" trong "address", "doc" trong "docker")
+    # - `regex=True`: bật khớp biểu thức chính quy
+    # - `na=False`: an toàn trả về False nếu gặp chuỗi rỗng/NaN
+    # - `.astype(int)`: ép True -> 1, False -> 0
+    df[f'kw_{kw}'] = lower_titles.str.contains(rf"\b{kw}", regex=True, na=False).astype(int)
 
-# 4. Trích xuất tải trọng nhân sự (Assignee Workload)
-# Đếm số lần xuất hiện (tổng số task đảm nhận) của mỗi lập trình viên rồi chuyển thành từ điển {tên: số_task}
-workload_dict = df['assignee'].value_counts().to_dict()
-# Ánh xạ tên người được giao task (`assignee`) sang số task người đó đang gánh từ `workload_dict`
-df['assignee_workload'] = df['assignee'].map(workload_dict)
+# 4. Trích xuất tần suất đảm nhận công việc (Assignee Workload)
+# Thay thế giá trị thiếu (nếu có) bằng "Unassigned" rồi đếm số task mỗi nhân sự đảm nhận trong tập mẫu
+assignees = df['assignee'].fillna('Unassigned')
+workload_dict = assignees.value_counts().to_dict()
+# Ánh xạ tên người được giao task (`assignee`) sang số task đảm nhận từ `workload_dict`
+df['assignee_workload'] = assignees.map(workload_dict).fillna(1).astype(int)
 
 # 5. Mã hóa mức độ ưu tiên (Ordinal Encoding)
 # Ánh xạ thứ bậc khẩn cấp thành thang điểm có thứ tự từ cao (5) xuống thấp (1)
